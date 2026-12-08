@@ -7,7 +7,10 @@
 }
 
 :root {
-  --bg: #070B18;
+  --bg: #19191b;
+  --page-bg: #f5f5f3;
+  --page-fg: #242426;
+  --frame-border: #dcdcd8;
   --fg: #E6EDF7;
   --outline: #14181A;
   --mint: #68D3B0;
@@ -72,37 +75,47 @@ html[data-link-density="dense"] {
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body,
+.hero-outer,
+.hero-outer * {
   margin: 0;
   padding: 0;
 }
 
 html,
 body {
-  height: 100%;
-  min-height: 100dvh;
-  overflow: hidden;
-  background-color: var(--bg);
-  color: var(--fg);
+  min-height: 100svh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--page-bg);
+  color: var(--page-fg);
   font-family: "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   -webkit-font-smoothing: antialiased;
 }
 
-/* デスクトップ精密ポインタ環境ではポップなカスタムカーソルを表示 */
+/* デスクトップ精密ポインタ環境ではヒーローフレーム上のみポップなカスタムカーソルを表示 */
 @media (hover: hover) and (pointer: fine) {
-  html.has-custom-cursor,
-  html.has-custom-cursor * {
+  html.has-custom-cursor .hero-frame,
+  html.has-custom-cursor .hero-frame * {
     cursor: none;
   }
 }
 
-/* 背景レイヤー: WebGL2 キャンバス（宇宙背景 + 巨大単眼 + タイトル）と静的 SVG フォールバック */
+/* 背景レイヤー: 角丸フレーム内の WebGL2 キャンバス（宇宙背景 + 巨大単眼 + タイトル）と静的 SVG フォールバック */
 .eye-canvas,
 .eye-fallback {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 1;
+  z-index: 0;
   pointer-events: none;
   display: block;
 }
@@ -121,15 +134,107 @@ html[data-webgl-fallback="true"] .eye-fallback {
   display: block;
 }
 
-/* 前景 UI コンテナ */
-.profile {
+/* ファーストビューの額縁コンテナと角丸 WebGL2 フレーム */
+.hero-outer {
+  width: 100%;
+  padding: clamp(20px, 2.4vw, 32px);
+  display: flex;
+  justify-content: center;
+}
+
+.hero-frame {
   position: relative;
-  z-index: 10;
+  width: 100%;
+  max-width: 1280px;
+  height: clamp(240px, 80svh, 760px);
+  border-radius: 20px;
+  border: 1px solid var(--frame-border);
+  background-color: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(25, 25, 27, 0.08);
+}
+
+.hero-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 2px 16px rgba(0, 0, 0, 0.40),
+    inset 0 -10px 26px rgba(0, 0, 0, 0.30),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.hero-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: clamp(2.25rem, 6.5dvh, 4.5rem);
-  gap: clamp(1.75rem, 4.2dvh, 2.75rem);
+  justify-content: space-between;
+  padding-bottom: clamp(0.75rem, 2vh, 1.25rem);
+}
+
+/* 前景 UI コンテナ */
+.profile {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: clamp(1.5rem, 4.5vh, 3.25rem);
+  gap: clamp(1.1rem, 2.8vh, 2rem);
+}
+
+/* 下部スクロール誘導 */
+.scroll-cue {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background-color: rgba(25, 25, 27, 0.44);
+  color: rgba(245, 245, 243, 0.84);
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 200ms ease, background-color 200ms ease, transform 200ms ease;
+  animation: scrollCueFloat 2.4s ease-in-out infinite;
+}
+
+.scroll-cue-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1;
+}
+
+.scroll-cue-icon {
+  display: block;
+}
+
+.scroll-cue:hover {
+  color: rgba(230, 237, 247, 0.92);
+}
+
+.scroll-cue:focus-visible {
+  outline: 2px solid #9EE9CF;
+  outline-offset: 3px;
+}
+
+@keyframes scrollCueFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
 }
 
 html[data-link-density="compact"] .profile,
@@ -140,7 +245,7 @@ html[data-link-density="dense"] .profile {
 
 .username {
   font-family: "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: clamp(2.75rem, 8.5vw, 6rem);
+  font-size: clamp(2.4rem, 7vw, 5rem);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
@@ -149,7 +254,7 @@ html[data-link-density="dense"] .profile {
 }
 
 html[data-link-density="dense"] .username {
-  font-size: clamp(2.25rem, 6.5vw, 4.75rem);
+  font-size: clamp(2rem, 5.5vw, 4rem);
 }
 
 /* WebGL2 稼働時は @suya172 を専用 GLSL シェーダーで描画するため HTML テキストを透明化 */
@@ -385,6 +490,15 @@ html:not([data-webgl-fallback="true"]) .username-char {
 }
 
 @media (max-width: 640px) {
+  .hero-outer {
+    padding: 12px 14px;
+  }
+
+  .hero-frame {
+    height: clamp(240px, 78svh, 680px);
+    border-radius: 16px;
+  }
+
   :root {
     --pill-height: 46px;
     --pill-pad-left: 8px;
@@ -462,12 +576,17 @@ html:not([data-webgl-fallback="true"]) .username-char {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .username,
   .username-char,
   .social-link,
   .social-link-icon-wrap,
   .social-icon,
-  .social-link-label {
+  .social-link-label,
+  .scroll-cue {
     animation: none;
     transition: none;
     opacity: 1;

@@ -30,34 +30,36 @@ mod wasm_app {
         dpr: f64,
         last_time_ms: f64,
         context_lost: bool,
+        is_paused: bool,
+        raf_id: Option<i32>,
         is_petting: bool,
         last_pet_client: Option<[f64; 2]>,
     }
 
+    type RafCallback = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
+
     thread_local! {
         static ACTIVE_CTX: RefCell<Option<Rc<RefCell<AppContext>>>> = const { RefCell::new(None) };
+        static ACTIVE_RAF: RefCell<Option<RafCallback>> = const { RefCell::new(None) };
     }
 
     impl AppContext {
         fn sync_canvas_size(&mut self) {
-            let width = self
-                .window
-                .inner_width()
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(1280.0)
-                .max(1.0);
-            let height = self
-                .window
-                .inner_height()
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(720.0)
-                .max(1.0);
+            let rect = self.canvas.get_bounding_client_rect();
+            let width = if rect.width() >= 1.0 {
+                rect.width()
+            } else {
+                (self.canvas.client_width() as f64).max(1.0)
+            };
+            let height = if rect.height() >= 1.0 {
+                rect.height()
+            } else {
+                (self.canvas.client_height() as f64).max(1.0)
+            };
             self.dpr = self.window.device_pixel_ratio().clamp(1.0, 2.0);
 
-            let pixel_w = (width * self.dpr).round() as u32;
-            let pixel_h = (height * self.dpr).round() as u32;
+            let pixel_w = (width * self.dpr).round().max(1.0) as u32;
+            let pixel_h = (height * self.dpr).round().max(1.0) as u32;
 
             if self.canvas.width() != pixel_w || self.canvas.height() != pixel_h {
                 self.canvas.set_width(pixel_w);
@@ -78,10 +80,24 @@ mod wasm_app {
                 };
             };
 
+            let canvas_rect = self.canvas.get_bounding_client_rect();
             let rect = el.get_bounding_client_rect();
+            if rect.bottom() <= canvas_rect.top()
+                || rect.top() >= canvas_rect.bottom()
+                || rect.height() <= 0.0
+            {
+                return TitleViewport {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                };
+            }
             let canvas_h = self.canvas.height() as f64;
-            let cx = (rect.left() + rect.width() * 0.5) * self.dpr;
-            let cy_top = (rect.top() + rect.height() * 0.5) * self.dpr;
+            let local_left = rect.left() - canvas_rect.left();
+            let local_top = rect.top() - canvas_rect.top();
+            let cx = (local_left + rect.width() * 0.5) * self.dpr;
+            let cy_top = (local_top + rect.height() * 0.5) * self.dpr;
 
             // パディング込みのタイトルテクスチャ比率に合わせて描画領域を算出
             let vp_h = (rect.height() * 1.48 * self.dpr).round();
@@ -158,6 +174,8 @@ mod wasm_app {
             dpr: 1.0,
             last_time_ms: performance.now(),
             context_lost: false,
+            is_paused: false,
+            raf_id: None,
             is_petting: false,
             last_pet_client: None,
         };
@@ -168,7 +186,7 @@ mod wasm_app {
 
         bind_window_events(&window, &ctx_rc)?;
         bind_context_lost(&canvas, &document, &ctx_rc)?;
-        bind_hover_targets(&document, &window, &ctx_rc)?;
+        bind_hover_targets(&document, &canvas, &ctx_rc)?;
         start_raf_loop(&window, ctx_rc)?;
 
         Ok(())
@@ -183,55 +201,48 @@ mod wasm_app {
             .unwrap_or(false)
     }
 
-    fn client_to_coords(window: &Window, client_x: f64, client_y: f64) -> ([f32; 2], [f32; 2]) {
-        let vw = window
-            .inner_width()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1280.0)
-            .max(1.0);
-        let vh = window
-            .inner_height()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(720.0)
-            .max(1.0);
+    fn client_to_coords(
+        canvas: &HtmlCanvasElement,
+        client_x: f64,
+        client_y: f64,
+    ) -> ([f32; 2], [f32; 2]) {
+        let rect = canvas.get_bounding_client_rect();
+        let vw = rect.width().max(1.0);
+        let vh = rect.height().max(1.0);
+        let local_x = client_x - rect.left();
+        let local_y = client_y - rect.top();
 
         let eye_center_x = vw * 0.5;
         let eye_center_y = vh * 0.88;
-        let look_x = ((client_x - eye_center_x) / (vw * 0.5)).clamp(-1.0, 1.0) as f32;
-        let look_y = ((eye_center_y - client_y) / (vh * 0.85)).clamp(-1.0, 1.0) as f32;
+        let look_x = ((local_x - eye_center_x) / (vw * 0.5)).clamp(-1.0, 1.0) as f32;
+        let look_y = ((eye_center_y - local_y) / (vh * 0.85)).clamp(-1.0, 1.0) as f32;
 
-        let ndc_x = ((client_x / vw) * 2.0 - 1.0).clamp(-1.0, 1.0) as f32;
-        let ndc_y = (1.0 - (client_y / vh) * 2.0).clamp(-1.0, 1.0) as f32;
+        let ndc_x = ((local_x / vw) * 2.0 - 1.0).clamp(-1.0, 1.0) as f32;
+        let ndc_y = (1.0 - (local_y / vh) * 2.0).clamp(-1.0, 1.0) as f32;
 
         ([look_x, look_y], [ndc_x, ndc_y])
     }
 
-    fn element_look_dir(window: &Window, el: &Element) -> [f32; 2] {
+    fn element_look_dir(canvas: &HtmlCanvasElement, el: &Element) -> [f32; 2] {
         let rect = el.get_bounding_client_rect();
         let cx = rect.left() + rect.width() * 0.5;
         let cy = rect.top() + rect.height() * 0.5;
-        client_to_coords(window, cx, cy).0
+        client_to_coords(canvas, cx, cy).0
     }
 
     /// シェーダーと同一のレイ-球交差判定でポインタが目玉の上にあるか判定する
-    fn is_over_eye(window: &Window, client_x: f64, client_y: f64) -> bool {
-        let vw = window
-            .inner_width()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1280.0)
-            .max(1.0);
-        let vh = window
-            .inner_height()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(720.0)
-            .max(1.0);
+    fn is_over_eye(canvas: &HtmlCanvasElement, client_x: f64, client_y: f64) -> bool {
+        let rect = canvas.get_bounding_client_rect();
+        let vw = rect.width().max(1.0);
+        let vh = rect.height().max(1.0);
+        let local_x = client_x - rect.left();
+        let local_y = client_y - rect.top();
+        if local_x < 0.0 || local_x > vw || local_y < 0.0 || local_y > vh {
+            return false;
+        }
         let aspect = vw / vh;
-        let uv_x = (client_x - 0.5 * vw) / (0.5 * vh);
-        let uv_y = (0.5 * vh - client_y) / (0.5 * vh);
+        let uv_x = (local_x - 0.5 * vw) / (0.5 * vh);
+        let uv_y = (0.5 * vh - local_y) / (0.5 * vh);
 
         let r = (aspect * 0.72).clamp(0.95, 1.45);
         let hit_r = r * 1.06;
@@ -250,17 +261,36 @@ mod wasm_app {
         b * b - c >= 0.0
     }
 
+    fn is_in_portfolio(ev: &Event) -> bool {
+        ev.target()
+            .and_then(|t| t.dyn_into::<Element>().ok())
+            .and_then(|el| el.closest("#portfolio").ok().flatten())
+            .is_some()
+    }
+
+    fn is_in_hero_frame(ev: &Event) -> bool {
+        ev.target()
+            .and_then(|t| t.dyn_into::<Element>().ok())
+            .and_then(|el| el.closest("#hero-frame").ok().flatten())
+            .is_some()
+    }
+
     fn bind_window_events(
         window: &Window,
         ctx_rc: &Rc<RefCell<AppContext>>,
     ) -> Result<(), JsValue> {
         {
             let ctx_move = Rc::clone(ctx_rc);
-            let win_move = window.clone();
             let cb = Closure::<dyn FnMut(MouseEvent)>::wrap(Box::new(move |ev: MouseEvent| {
-                let (look, ndc) =
-                    client_to_coords(&win_move, ev.client_x() as f64, ev.client_y() as f64);
+                if is_in_portfolio(ev.as_ref()) {
+                    return;
+                }
                 if let Ok(mut ctx) = ctx_move.try_borrow_mut() {
+                    if ctx.is_paused {
+                        return;
+                    }
+                    let (look, ndc) =
+                        client_to_coords(&ctx.canvas, ev.client_x() as f64, ev.client_y() as f64);
                     ctx.state.set_pointer(look[0], look[1], ndc[0], ndc[1]);
                 }
             }));
@@ -270,19 +300,25 @@ mod wasm_app {
 
         {
             let ctx_down = Rc::clone(ctx_rc);
-            let win_down = window.clone();
             let cb = Closure::<dyn FnMut(PointerEvent)>::wrap(Box::new(move |ev: PointerEvent| {
+                if is_in_portfolio(ev.as_ref()) {
+                    return;
+                }
                 let cx = ev.client_x() as f64;
                 let cy = ev.client_y() as f64;
                 let is_mouse_left = ev.pointer_type() == "mouse" && ev.button() == 0;
                 let is_touch_or_pen = ev.pointer_type() != "mouse";
+                let in_frame = is_in_hero_frame(ev.as_ref());
 
                 if let Ok(mut ctx) = ctx_down.try_borrow_mut() {
-                    if (is_mouse_left || is_touch_or_pen) && is_over_eye(&win_down, cx, cy) {
+                    if ctx.is_paused {
+                        return;
+                    }
+                    if (is_mouse_left || is_touch_or_pen) && is_over_eye(&ctx.canvas, cx, cy) {
                         ctx.is_petting = true;
                         ctx.last_pet_client = Some([cx, cy]);
-                    } else if is_touch_or_pen {
-                        let (look, _) = client_to_coords(&win_down, cx, cy);
+                    } else if is_touch_or_pen && in_frame {
+                        let (look, _) = client_to_coords(&ctx.canvas, cx, cy);
                         ctx.state.trigger_tap(look[0], look[1]);
                     }
                 }
@@ -293,31 +329,37 @@ mod wasm_app {
 
         {
             let ctx_pmove = Rc::clone(ctx_rc);
-            let win_pmove = window.clone();
             let cb = Closure::<dyn FnMut(PointerEvent)>::wrap(Box::new(move |ev: PointerEvent| {
+                if is_in_portfolio(ev.as_ref()) {
+                    if let Ok(mut ctx) = ctx_pmove.try_borrow_mut() {
+                        ctx.is_petting = false;
+                        ctx.last_pet_client = None;
+                    }
+                    return;
+                }
                 let cx = ev.client_x() as f64;
                 let cy = ev.client_y() as f64;
                 let is_mouse = ev.pointer_type() == "mouse";
                 let left_held = (ev.buttons() & 1) != 0;
 
                 if let Ok(mut ctx) = ctx_pmove.try_borrow_mut() {
+                    if ctx.is_paused {
+                        ctx.is_petting = false;
+                        ctx.last_pet_client = None;
+                        return;
+                    }
                     if is_mouse && !left_held {
                         ctx.is_petting = false;
                         ctx.last_pet_client = None;
                         return;
                     }
-                    if ctx.is_petting && is_over_eye(&win_pmove, cx, cy) {
+                    if ctx.is_petting && is_over_eye(&ctx.canvas, cx, cy) {
                         if let Some([lx, ly]) = ctx.last_pet_client {
                             let dx = cx - lx;
                             let dy = cy - ly;
                             let dist_px = (dx * dx + dy * dy).sqrt();
                             if dist_px > 0.5 {
-                                let vh = win_pmove
-                                    .inner_height()
-                                    .ok()
-                                    .and_then(|v| v.as_f64())
-                                    .unwrap_or(720.0)
-                                    .max(1.0);
+                                let vh = ctx.canvas.get_bounding_client_rect().height().max(1.0);
                                 let rub_dist = (dist_px / vh) as f32;
                                 let dir_x = (dx / dist_px) as f32;
                                 ctx.state.add_pet_rub(rub_dist, dir_x);
@@ -382,7 +424,7 @@ mod wasm_app {
 
     fn bind_hover_targets(
         document: &Document,
-        window: &Window,
+        canvas: &HtmlCanvasElement,
         ctx_rc: &Rc<RefCell<AppContext>>,
     ) -> Result<(), JsValue> {
         let nodes = document.query_selector_all("[data-hover-id]")?;
@@ -402,10 +444,10 @@ mod wasm_app {
 
             for event_name in ["pointerenter", "focus"] {
                 let ctx_enter = Rc::clone(ctx_rc);
-                let win_enter = window.clone();
+                let canvas_enter = canvas.clone();
                 let el_enter = el.clone();
                 let cb = Closure::<dyn FnMut(Event)>::wrap(Box::new(move |_ev: Event| {
-                    let dir = element_look_dir(&win_enter, &el_enter);
+                    let dir = element_look_dir(&canvas_enter, &el_enter);
                     if let Ok(mut ctx) = ctx_enter.try_borrow_mut() {
                         ctx.state.set_hover(hover_id, Some(dir));
                     }
@@ -428,17 +470,17 @@ mod wasm_app {
         Ok(())
     }
 
-    type RafCallback = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
-
     fn start_raf_loop(window: &Window, ctx_rc: Rc<RefCell<AppContext>>) -> Result<(), JsValue> {
         let raf_cell: RafCallback = Rc::new(RefCell::new(None));
         let raf_clone = Rc::clone(&raf_cell);
         let win_loop = window.clone();
+        let ctx_loop = Rc::clone(&ctx_rc);
 
         *raf_cell.borrow_mut() = Some(Closure::wrap(Box::new(move || {
             let mut should_continue = false;
-            if let Ok(mut ctx) = ctx_rc.try_borrow_mut() {
-                if !ctx.context_lost {
+            if let Ok(mut ctx) = ctx_loop.try_borrow_mut() {
+                ctx.raf_id = None;
+                if !ctx.context_lost && !ctx.is_paused {
                     let now = ctx.performance.now();
                     let dt = ((now - ctx.last_time_ms) / 1000.0) as f32;
                     ctx.last_time_ms = now;
@@ -453,16 +495,83 @@ mod wasm_app {
 
             if should_continue {
                 if let Some(cb) = raf_clone.borrow().as_ref() {
-                    let _ = win_loop.request_animation_frame(cb.as_ref().unchecked_ref());
+                    if let Ok(next_id) =
+                        win_loop.request_animation_frame(cb.as_ref().unchecked_ref())
+                    {
+                        if let Ok(mut ctx) = ctx_loop.try_borrow_mut() {
+                            ctx.raf_id = Some(next_id);
+                        }
+                    }
                 }
             }
         }) as Box<dyn FnMut()>));
 
+        ACTIVE_RAF.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&raf_cell)));
+
         if let Some(cb) = raf_cell.borrow().as_ref() {
-            window.request_animation_frame(cb.as_ref().unchecked_ref())?;
+            let first_id = window.request_animation_frame(cb.as_ref().unchecked_ref())?;
+            if let Ok(mut ctx) = ctx_rc.try_borrow_mut() {
+                ctx.raf_id = Some(first_id);
+            }
         }
 
         Ok(())
+    }
+
+    /// フレームコンテナ実寸の変化に合わせてキャンバス解像度を再同期する
+    #[wasm_bindgen]
+    pub fn sync_canvas_size() {
+        ACTIVE_CTX.with(|slot| {
+            if let Some(ctx_rc) = slot.borrow().as_ref() {
+                if let Ok(mut ctx) = ctx_rc.try_borrow_mut() {
+                    ctx.sync_canvas_size();
+                }
+            }
+        });
+    }
+
+    /// ポートフォリオ領域が画面を完全に覆った際に WebGL 描画ループを一時停止・再開する
+    #[wasm_bindgen]
+    pub fn set_rendering_paused(paused: bool) {
+        ACTIVE_CTX.with(|slot| {
+            let Some(ctx_rc) = slot.borrow().as_ref().map(Rc::clone) else {
+                return;
+            };
+            let Ok(mut ctx) = ctx_rc.try_borrow_mut() else {
+                return;
+            };
+            if ctx.is_paused == paused {
+                return;
+            }
+            ctx.is_paused = paused;
+            if paused {
+                ctx.is_petting = false;
+                ctx.last_pet_client = None;
+                if let Some(id) = ctx.raf_id.take() {
+                    let _ = ctx.window.cancel_animation_frame(id);
+                }
+            } else {
+                ctx.sync_canvas_size();
+                ctx.last_time_ms = ctx.performance.now();
+                if ctx.raf_id.is_none() && !ctx.context_lost {
+                    let window = ctx.window.clone();
+                    drop(ctx);
+                    ACTIVE_RAF.with(|raf_slot| {
+                        if let Some(raf_cell) = raf_slot.borrow().as_ref() {
+                            if let Some(cb) = raf_cell.borrow().as_ref() {
+                                if let Ok(next_id) =
+                                    window.request_animation_frame(cb.as_ref().unchecked_ref())
+                                {
+                                    if let Ok(mut ctx_mut) = ctx_rc.try_borrow_mut() {
+                                        ctx_mut.raf_id = Some(next_id);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        });
     }
 
     /// モバイル端末のシェイク検知結果（強度 0..1 と方向ベクトル）を瞳孔の減衰振動へ反映する
@@ -482,4 +591,4 @@ mod wasm_app {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wasm_app::{start_app, trigger_shake};
+pub use wasm_app::{set_rendering_paused, start_app, sync_canvas_size, trigger_shake};

@@ -26,13 +26,24 @@ wasm-pack build --target web --release --out-dir pkg
 
 echo "==> dist/ ディレクトリを生成中..."
 rm -rf dist
-mkdir -p dist/pkg dist/assets
+mkdir -p dist/pkg dist/assets dist/portfolio/assets/fonts
 
-cp web/index.html web/style.css web/main.js dist/
+if [ ! -x "./node_modules/.bin/tailwindcss" ]; then
+  echo "エラー: tailwindcss CLI が見つかりません。先に 'npm ci' を実行してください。" >&2
+  exit 1
+fi
+
+echo "==> portfolio CSS をビルド中..."
+./node_modules/.bin/tailwindcss -i portfolio/styles/input.css -o dist/portfolio/portfolio.css --minify
+
+echo "==> portfolio アセット処理および index.html 結合を実行中..."
+python3 scripts/build_portfolio.py
+
+cp web/style.css web/main.js dist/
 cp config/links.json dist/links.json
 cp -r web/assets/. dist/assets/
 cp pkg/suya172_eye.js pkg/suya172_eye_bg.wasm dist/pkg/
 cp public/_headers dist/_headers
 
 echo "==> ビルド完了: dist/ 内容"
-ls -lh dist dist/pkg dist/assets
+ls -lh dist dist/pkg dist/assets dist/portfolio dist/portfolio/assets dist/portfolio/assets/fonts

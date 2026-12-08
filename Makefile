@@ -1,4 +1,4 @@
-.PHONY: all build check test serve clean
+.PHONY: all build check test serve dev clean
 
 all: check test build
 
@@ -14,6 +14,8 @@ test:
 
 serve:
 	python3 -m http.server 8080 --directory dist
+
+dev: all serve
 
 clean:
 	rm -rf target pkg dist

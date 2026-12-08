@@ -106,8 +106,12 @@ make serve
 ```
 
 ### Cloudflare Pages デプロイ設定
-* **Build command**: `bash scripts/build.sh`
-* **Build output directory**: `dist`
+* **自動デプロイ（GitHub Actions）**: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)
+  * `main` ブランチへの `push` をトリガーに、`cargo fmt` / `clippy` / `test`、`bash scripts/build.sh`、および `dist/` のパス混入検査を実行したうえで Cloudflare Pages へ自動デプロイします。
+  * GitHub Secrets / Variables に登録された `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を使用します（プロジェクト名が `suya172-dev` と異なる場合は Repository Variables に `CLOUDFLARE_PAGES_PROJECT` を設定するか、ワークフロー内の `--project-name` を変更してください）。
+* **Cloudflare Pages Git 連携を使う場合**:
+  * **Build command**: `bash scripts/build.sh`
+  * **Build output directory**: `dist`
 
 ---
 

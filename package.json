@@ -1,15 +1,32 @@
 {
   "name": "suya172-dev",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build:portfolio-css": "tailwindcss -i portfolio/styles/input.css -o dist/portfolio/portfolio.css --minify"
+    "dev": "vite",
+    "build:assets": "python3 scripts/build_portfolio.py",
+    "build": "vite build && npm run build:assets",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src tests vite.config.ts vitest.config.ts",
+    "test:unit": "vitest run",
+    "verify:dist": "python3 scripts/verify_dist.py",
+    "test:e2e": "node tests/e2e.mjs",
+    "check": "npm run typecheck && npm run lint && npm run test:unit && npm run build && npm run verify:dist && npm run test:e2e"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "@ibm/plex-mono": "^2.5.0",
     "@ibm/plex-sans-jp": "^3.0.0",
-    "@tailwindcss/cli": "^4.3.5",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.0.0",
     "daisyui": "^5.8.3",
-    "tailwindcss": "^4.3.5"
+    "happy-dom": "^21.0.4",
+    "playwright": "1.65.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

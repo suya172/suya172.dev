@@ -4,21 +4,27 @@
  */
 
 const COPIED_DURATION_MS = 1500;
-const resetTimers = new WeakMap();
+const resetTimers = new WeakMap<HTMLButtonElement, number>();
 
 /**
  * 文字列をクリップボードへコピーする（非セキュア環境向けフォールバック付き）。
- * @param {string} text
- * @returns {Promise<boolean>}
  */
-async function copyToClipboard(text) {
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+export async function copyToClipboard(text: string): Promise<boolean> {
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.writeText === "function"
+  ) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
       // 非セキュア環境や権限拒否時は下の execCommand フォールバックへ進む
     }
+  }
+
+  if (typeof document === "undefined" || !document.body) {
+    return false;
   }
 
   const textarea = document.createElement("textarea");
@@ -32,7 +38,7 @@ async function copyToClipboard(text) {
   try {
     textarea.select();
     textarea.setSelectionRange(0, text.length);
-    ok = document.execCommand("copy");
+    ok = typeof document.execCommand === "function" ? document.execCommand("copy") : false;
   } catch {
     ok = false;
   } finally {
@@ -41,21 +47,18 @@ async function copyToClipboard(text) {
   return ok;
 }
 
-/**
- * 1 つのスウォッチボタンをコピー完了状態にし、1.5 秒後に元へ戻す。
- * @param {HTMLButtonElement} btn
- * @param {string} color
- * @param {HTMLElement | null} statusEl
- */
-function markCopied(btn, color, statusEl) {
+function markCopied(btn: HTMLButtonElement, color: string, statusEl: HTMLElement | null): void {
   const prevTimer = resetTimers.get(btn);
   if (prevTimer !== undefined) {
     window.clearTimeout(prevTimer);
   }
 
-  const hexEl = btn.querySelector(".palette-hex");
+  const hexEl = btn.querySelector<HTMLElement>(".palette-hex");
   btn.dataset.copied = "true";
   if (hexEl) {
+    if (!hexEl.dataset.hex) {
+      hexEl.dataset.hex = hexEl.textContent?.trim() || color;
+    }
     hexEl.textContent = "Copied";
   }
 
@@ -74,13 +77,21 @@ function markCopied(btn, color, statusEl) {
   resetTimers.set(btn, timerId);
 }
 
-function initPaletteCopy() {
-  const buttons = document.querySelectorAll("#portfolio .palette-swatch[data-color]");
+/**
+ * `#portfolio` 内の `.palette-swatch[data-color]` ボタンへクリックコピー動作をバインドする。
+ */
+export function initPaletteCopy(root: ParentNode = document): void {
+  const buttons = root.querySelectorAll<HTMLButtonElement>(
+    "#portfolio .palette-swatch[data-color]",
+  );
   if (buttons.length === 0) return;
 
-  const statusEl = document.getElementById("palette-status");
+  const statusEl =
+    root instanceof Document
+      ? root.getElementById("palette-status")
+      : root.querySelector<HTMLElement>("#palette-status");
 
-  buttons.forEach((btn) => {
+  for (const btn of buttons) {
     btn.addEventListener("click", async () => {
       const color = btn.dataset.color;
       if (!color) return;
@@ -91,11 +102,5 @@ function initPaletteCopy() {
         statusEl.textContent = `${color} のコピーに失敗しました`;
       }
     });
-  });
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initPaletteCopy, { once: true });
-} else {
-  initPaletteCopy();
+  }
 }

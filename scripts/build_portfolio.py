@@ -16,12 +16,10 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 PORTFOLIO_ASSETS_DIR = ROOT_DIR / "portfolio" / "assets"
 DIST_PORTFOLIO_ASSETS_DIR = ROOT_DIR / "dist" / "portfolio" / "assets"
 DIST_PORTFOLIO_FONTS_DIR = DIST_PORTFOLIO_ASSETS_DIR / "fonts"
-WEB_INDEX_PATH = ROOT_DIR / "web" / "index.html"
+WEB_INDEX_PATH = ROOT_DIR / "index.html"
 PORTFOLIO_SECTION_PATH = ROOT_DIR / "portfolio" / "section.html"
-DIST_INDEX_PATH = ROOT_DIR / "dist" / "index.html"
 NODE_MODULES_DIR = ROOT_DIR / "node_modules"
 
-PLACEHOLDER = "<!-- PORTFOLIO_SECTION -->"
 RASTER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 FONT_TARGETS = [
@@ -131,6 +129,7 @@ def subset_portfolio_fonts() -> None:
                     f"--output-file={dst}",
                     "--flavor=woff2",
                     "--layout-features=palt,kern,tnum,liga",
+                    "--drop-tables+=meta",
                 ]
             )
             if not dst.is_file() or dst.stat().st_size == 0:
@@ -166,7 +165,7 @@ def copy_portfolio_assets() -> None:
         return
 
     for src in PORTFOLIO_ASSETS_DIR.rglob("*"):
-        if src.is_dir():
+        if src.is_dir() or src.suffix.lower() == ".js":
             continue
         rel = src.relative_to(PORTFOLIO_ASSETS_DIR)
         dst = DIST_PORTFOLIO_ASSETS_DIR / rel
@@ -178,23 +177,9 @@ def copy_portfolio_assets() -> None:
             shutil.copy2(src, dst)
 
 
-def assemble_index_html() -> None:
-    """web/index.html のプレースホルダへ portfolio/section.html を差し込んで dist/index.html を生成する。"""
-    index_html = WEB_INDEX_PATH.read_text(encoding="utf-8")
-    if PLACEHOLDER not in index_html:
-        raise RuntimeError(
-            f"エラー: {WEB_INDEX_PATH} にプレースホルダ '{PLACEHOLDER}' が見つかりません。"
-        )
-
-    section_html = PORTFOLIO_SECTION_PATH.read_text(encoding="utf-8").rstrip()
-    merged = index_html.replace(PLACEHOLDER, section_html, 1)
-    DIST_INDEX_PATH.write_text(merged, encoding="utf-8")
-
-
 def main() -> int:
     copy_portfolio_assets()
     subset_portfolio_fonts()
-    assemble_index_html()
     return 0
 
 

@@ -1,11 +1,13 @@
-target/
-pkg/
 dist/
+node_modules/
+.wrangler/
 .DS_Store
 Thumbs.db
 .vscode/
 SPEC.md
 AGENTS.md
-.wrangler/
-node_modules/
 scripts/__pycache__/
+.env
+.env.*
+!.env.example
+*.local

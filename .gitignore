@@ -6,3 +6,4 @@ Thumbs.db
 .vscode/
 SPEC.md
 AGENTS.md
+.wrangler/

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900">
+  <defs>
+    <clipPath id="giant-sphere-clip">
+      <circle cx="600" cy="1180" r="560" />
+    </clipPath>
+  </defs>
+
+  <!-- 巨大なミント球体の上部のみ見える構図 -->
+  <g clip-path="url(#giant-sphere-clip)">
+    <circle cx="600" cy="1180" r="560" fill="#68D3B0" />
+    <!-- 2階調トゥーン影 -->
+    <path d="M 80 860 A 560 560 0 0 0 1120 880 L 1200 1200 L 0 1200 Z" fill="#3FA69B" />
+    <!-- ハードエッジ・リムライト -->
+    <path d="M 190 790 A 535 535 0 0 1 1010 785 A 515 515 0 0 0 210 815 Z" fill="#A8F3D8" />
+  </g>
+
+  <!-- 上向きの白目（強膜） -->
+  <ellipse cx="600" cy="795" rx="250" ry="155" fill="#F4F5F7" />
+
+  <!-- 黄色の虹彩 -->
+  <ellipse cx="600" cy="748" rx="88" ry="62" fill="#FFCE5C" />
+
+  <!-- テラコッタ瞳孔 -->
+  <ellipse cx="600" cy="742" rx="34" ry="26" fill="#B85A4A" />
+
+  <!-- ハードハイライト -->
+  <ellipse cx="642" cy="726" rx="14" ry="11" fill="#FFFFFF" />
+
+  <!-- 球体アウトライン -->
+  <circle cx="600" cy="1180" r="560" fill="none" stroke="#14181A" stroke-width="12" />
+</svg>

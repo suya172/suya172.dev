@@ -1,0 +1,26 @@
+{
+  "username": "@suya172",
+  "links": [
+    {
+      "id": "github",
+      "label": "GitHub",
+      "url": "https://github.com/suya172",
+      "icon": "./assets/icons/github.svg",
+      "reaction": "sparkle"
+    },
+    {
+      "id": "x",
+      "label": "X",
+      "url": "https://x.com/suya_172_1",
+      "icon": "./assets/icons/x.svg",
+      "reaction": "lockon"
+    },
+    {
+      "id": "misskey",
+      "label": "Misskey",
+      "url": "https://misskey.io/@suya_172",
+      "icon": "./assets/icons/misskey.svg",
+      "reaction": "star"
+    }
+  ]
+}

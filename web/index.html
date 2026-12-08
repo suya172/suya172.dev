@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="@suya172 — 個人プロフィールサイト">
+  <title>@suya172 — suya172.dev</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <canvas id="eye-canvas" class="eye-canvas" aria-hidden="true"></canvas>
+  <img
+    id="eye-fallback"
+    class="eye-fallback"
+    src="./assets/eye-fallback.svg"
+    alt=""
+    aria-hidden="true"
+  >
+
+  <main class="profile">
+    <h1 class="username">@suya172</h1>
+
+    <!-- config/links.json から動的にリンクとアイコンを生成・自動配置する -->
+    <nav id="social-links" class="social-links" aria-label="SNS リンク"></nav>
+  </main>
+
+  <!-- カーソル軌跡パーティクル用最前面キャンバス -->
+  <canvas id="cursor-trail" class="cursor-trail" aria-hidden="true"></canvas>
+
+  <!-- ポップなセルルック・カスタムカーソル（2階調セル影付き） -->
+  <div id="custom-cursor" class="custom-cursor" aria-hidden="true">
+    <svg class="cursor-svg" viewBox="0 0 36 36" width="44" height="44" aria-hidden="true" focusable="false">
+      <!-- 矢印本体 -->
+      <path
+        class="cursor-arrow"
+        d="M5 4 L25 14.5 L16 17.8 L12.5 26.8 Z"
+      />
+      <!-- 2階調セル影（右下側） -->
+      <path
+        class="cursor-arrow-shade"
+        d="M5 4 L16 17.8 L12.5 26.8 Z"
+      />
+      <!-- 矢印主線 -->
+      <path
+        d="M5 4 L25 14.5 L16 17.8 L12.5 26.8 Z"
+        fill="none"
+        stroke="#14181A"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+      <!-- キャッチライト -->
+      <ellipse cx="11.5" cy="10.2" rx="1.9" ry="1.05" transform="rotate(-24 11.5 10.2)" fill="#FFFFFF" />
+      <!-- 星バッジ -->
+      <path
+        class="cursor-star"
+        d="M27.5 18.5 L29 22 L32.5 23.5 L29 25 L27.5 28.5 L26 25 L22.5 23.5 L26 22 Z"
+        stroke="#14181A"
+        stroke-width="1.6"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </div>
+</body>
+</html>

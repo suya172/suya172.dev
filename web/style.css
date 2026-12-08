@@ -1,0 +1,516 @@
+@font-face {
+  font-family: "JetBrainsMono Nerd Font";
+  src: url("./assets/fonts/JetBrainsMonoNerdFont-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #070B18;
+  --fg: #E6EDF7;
+  --outline: #14181A;
+  --mint: #68D3B0;
+  --mint-shadow: #3FA69B;
+  --mint-rim: #A8F3D8;
+  --sclera: #F4F5F7;
+  --sclera-shadow: #D4DCE8;
+  --iris: #FFCE5C;
+  --iris-shadow: #E6A23C;
+
+  --card-size: clamp(104px, 14vw, 152px);
+  --card-pad: 10px;
+  --card-radius: 22px;
+  --inner-radius: 13px;
+  --links-gap: clamp(1.1rem, 3.5vw, 2.75rem);
+}
+
+/* リンク数に応じた自動密度調整（1〜3: normal, 4: medium, 5〜6: compact, 7+: dense） */
+html[data-link-density="medium"] {
+  --card-size: clamp(92px, 12vw, 134px);
+  --links-gap: clamp(0.9rem, 2.8vw, 2rem);
+}
+
+html[data-link-density="compact"] {
+  --card-size: clamp(80px, 10.5vw, 114px);
+  --card-pad: 8px;
+  --card-radius: 18px;
+  --inner-radius: 10px;
+  --links-gap: clamp(0.75rem, 2.2vw, 1.5rem);
+}
+
+html[data-link-density="dense"] {
+  --card-size: clamp(70px, 8.8vw, 94px);
+  --card-pad: 7px;
+  --card-radius: 16px;
+  --inner-radius: 8px;
+  --links-gap: clamp(0.65rem, 1.8vw, 1.15rem);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* デスクトップ精密ポインタ環境ではポップなカスタムカーソルを表示 */
+@media (hover: hover) and (pointer: fine) {
+  html.has-custom-cursor,
+  html.has-custom-cursor * {
+    cursor: none;
+  }
+}
+
+/* 背景レイヤー: WebGL2 キャンバス（宇宙背景 + 巨大単眼 + タイトル）と静的 SVG フォールバック */
+.eye-canvas,
+.eye-fallback {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  display: block;
+}
+
+.eye-fallback {
+  display: none;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+html[data-webgl-fallback="true"] .eye-canvas {
+  display: none;
+}
+
+html[data-webgl-fallback="true"] .eye-fallback {
+  display: block;
+}
+
+/* 前景 UI コンテナ */
+.profile {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: clamp(2.25rem, 6.5dvh, 4.5rem);
+  gap: clamp(1.5rem, 4dvh, 2.75rem);
+}
+
+html[data-link-density="compact"] .profile,
+html[data-link-density="dense"] .profile {
+  padding-top: clamp(1.5rem, 4dvh, 2.75rem);
+  gap: clamp(1rem, 2.6dvh, 1.75rem);
+}
+
+.username {
+  font-family: "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: clamp(2.75rem, 8.5vw, 6rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--fg);
+  animation: fadeSlideInTitle 500ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+}
+
+html[data-link-density="dense"] .username {
+  font-size: clamp(2.25rem, 6.5vw, 4.75rem);
+}
+
+/* WebGL2 稼働時は @suya172 を専用 GLSL シェーダーで描画するため HTML テキストを透明化 */
+html:not([data-webgl-fallback="true"]) .username {
+  color: transparent;
+  user-select: none;
+  animation: none;
+}
+
+.social-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--links-gap);
+  max-width: min(92vw, 860px);
+}
+
+/* 目玉と同じ質感のセルルック・フレーム */
+.social-link {
+  width: var(--card-size);
+  height: var(--card-size);
+  padding: var(--card-pad);
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: stretch;
+  justify-content: stretch;
+  border: 3px solid var(--outline);
+  border-radius: var(--card-radius);
+  background: linear-gradient(
+    152deg,
+    var(--mint) 0%,
+    var(--mint) 64%,
+    var(--mint-shadow) 64%,
+    var(--mint-shadow) 100%
+  );
+  box-shadow:
+    inset 0 4px 0 var(--mint-rim),
+    0 6px 0 var(--outline);
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  transition: transform 120ms steps(3, end), box-shadow 120ms steps(3, end);
+  animation:
+    fadeSlideInIcon 500ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    cardFloat 3.6s ease-in-out var(--float-delay, 650ms) infinite;
+}
+
+.social-link-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 2.5px solid var(--outline);
+  border-radius: var(--inner-radius);
+  background: linear-gradient(
+    158deg,
+    var(--sclera) 0%,
+    var(--sclera) 72%,
+    var(--sclera-shadow) 72%,
+    var(--sclera-shadow) 100%
+  );
+  color: var(--outline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  transition: background 120ms steps(2, end);
+}
+
+/* ユーザー名と同じ 15fps 水平マイクログリッチ帯（ホバー時のみ表示） */
+.social-link-inner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 5px,
+    rgba(20, 24, 26, 0.10) 5px,
+    rgba(20, 24, 26, 0.10) 7px
+  );
+}
+
+/* 白目と同じ右上ハードエッジ・キャッチライト */
+.social-link-inner::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 10px;
+  height: 14px;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+  transform: rotate(-18deg);
+  transition: transform 120ms steps(3, end);
+  pointer-events: none;
+}
+
+.social-icon {
+  position: relative;
+  z-index: 1;
+  width: 54%;
+  height: 54%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 120ms steps(3, end);
+}
+
+.social-link:hover {
+  animation-play-state: running, paused;
+  transform: translateY(-10px) scale(1.08);
+  box-shadow:
+    inset 0 4px 0 var(--mint-rim),
+    0 14px 0 var(--outline);
+}
+
+.social-link:hover .social-link-inner {
+  background: linear-gradient(
+    130deg,
+    #F4F7FF 0%,
+    #F4F7FF 24%,
+    #68D3B0 24%,
+    #68D3B0 48%,
+    #7DD3FC 48%,
+    #7DD3FC 72%,
+    #FFCE5C 72%,
+    #FFCE5C 90%,
+    #F4F7FF 90%,
+    #F4F7FF 100%
+  );
+  background-size: 220% 220%;
+  animation: auroraShift 900ms steps(12, end) infinite;
+}
+
+.social-link:hover .social-link-inner::before {
+  opacity: 1;
+  animation: scanGlitch 720ms steps(10, end) infinite;
+}
+
+.social-link:hover .social-link-inner::after {
+  transform: rotate(-18deg) scale(1.18);
+}
+
+.social-link:hover .social-icon {
+  animation: iconChromaticGlitch 680ms steps(8, end) infinite;
+}
+
+.social-link:focus-visible {
+  outline: 3px solid var(--iris);
+  outline-offset: 4px;
+  transform: translateY(-5px);
+}
+
+/* カーソル軌跡パーティクル用キャンバス */
+.cursor-trail {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 95;
+  pointer-events: none;
+  display: block;
+}
+
+/* ポップなカスタムカーソル */
+.custom-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-200px, -200px, 0);
+  transition: opacity 150ms ease;
+}
+
+.custom-cursor.is-visible {
+  opacity: 1;
+}
+
+.cursor-svg {
+  display: block;
+  transform-origin: 6px 5px;
+  transition: transform 110ms steps(3, end);
+}
+
+.cursor-arrow {
+  fill: var(--mint);
+}
+
+.cursor-arrow-shade {
+  fill: var(--mint-shadow);
+}
+
+.cursor-star {
+  fill: var(--iris);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms steps(3, end);
+}
+
+.custom-cursor.is-hover .cursor-svg {
+  transform: scale(1.14) rotate(-6deg);
+}
+
+.custom-cursor.is-hover .cursor-arrow {
+  fill: var(--iris);
+}
+
+.custom-cursor.is-hover .cursor-arrow-shade {
+  fill: var(--iris-shadow);
+}
+
+.custom-cursor.is-hover .cursor-star {
+  fill: var(--mint);
+  transform: rotate(45deg) scale(1.25);
+}
+
+.custom-cursor.is-pressed .cursor-svg {
+  transform: scale(0.92) rotate(4deg);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --card-size: clamp(80px, 23vw, 104px);
+    --card-pad: 7px;
+    --card-radius: 18px;
+    --inner-radius: 10px;
+    --links-gap: 0.85rem;
+  }
+
+  html[data-link-density="medium"],
+  html[data-link-density="compact"] {
+    --card-size: clamp(72px, 20vw, 88px);
+    --card-pad: 6px;
+    --card-radius: 16px;
+    --inner-radius: 9px;
+    --links-gap: 0.7rem;
+  }
+
+  html[data-link-density="dense"] {
+    --card-size: clamp(64px, 18vw, 76px);
+    --card-pad: 5px;
+    --card-radius: 14px;
+    --inner-radius: 8px;
+    --links-gap: 0.55rem;
+  }
+
+  .social-link-inner::after {
+    width: 7px;
+    height: 10px;
+    top: 5px;
+    right: 6px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .cursor-trail,
+  .custom-cursor {
+    display: none;
+  }
+}
+
+@keyframes fadeSlideInTitle {
+  from {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeSlideInIcon {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7px;
+  }
+}
+
+@keyframes auroraShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes scanGlitch {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-3px);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+  75% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes iconChromaticGlitch {
+  0%,
+  72%,
+  100% {
+    transform: scale(1.08) translate(0, 0);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  78% {
+    transform: scale(1.08) translate(-2px, 0);
+    filter: drop-shadow(2px 0 0 #68D3B0) drop-shadow(-2px 0 0 #FFCE5C);
+  }
+  85% {
+    transform: scale(1.08) translate(2px, -1px);
+    filter: drop-shadow(-2px 0 0 #7DD3FC) drop-shadow(2px 0 0 #FFCE5C);
+  }
+  92% {
+    transform: scale(1.08) translate(-1px, 0);
+    filter: drop-shadow(1.5px 0 0 #68D3B0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .username,
+  .social-link,
+  .social-link-inner,
+  .social-icon {
+    animation: none;
+    transition: none;
+    opacity: 1;
+    transform: none;
+    translate: none;
+  }
+
+  .social-link:hover .social-link-inner,
+  .social-link:hover .social-link-inner::before,
+  .social-link:hover .social-icon {
+    animation: none;
+    transform: none;
+    filter: none;
+  }
+
+  .social-link:hover,
+  .social-link:focus-visible {
+    transform: none;
+  }
+
+  .cursor-trail,
+  .custom-cursor {
+    display: none;
+  }
+}

@@ -1,4 +1,9 @@
-import init, { start_app, trigger_shake } from "./pkg/suya172_eye.js";
+import init, {
+  set_rendering_paused,
+  start_app,
+  sync_canvas_size,
+  trigger_shake,
+} from "./pkg/suya172_eye.js";
 
 const REACTION_IDS = {
   sparkle: "1",
@@ -87,7 +92,7 @@ function computeLinkDensity(count) {
 
 async function loadSiteConfig() {
   try {
-    const resp = await fetch("./links.json", { cache: "no-cache" });
+    const resp = await fetch("./links.json", { cache: "no-cache", priority: "high" });
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
     }
@@ -365,6 +370,10 @@ function setupCustomCursor() {
 
   window.addEventListener("pointermove", (ev) => {
     if (ev.pointerType !== "mouse") return;
+    if (!(ev.target instanceof Element) || !ev.target.closest("#hero-frame")) {
+      cursor.classList.remove("is-visible");
+      return;
+    }
     cursor.classList.add("is-visible");
     cursor.style.transform = `translate3d(${ev.clientX - 6}px, ${ev.clientY - 5}px, 0)`;
 
@@ -386,6 +395,9 @@ function setupCustomCursor() {
   });
 
   window.addEventListener("pointerdown", (ev) => {
+    if (!(ev.target instanceof Element) || !ev.target.closest("#hero-frame")) {
+      return;
+    }
     cursor.classList.add("is-pressed");
     if (ev.pointerType === "mouse") {
       for (let i = 0; i < 8; i++) {
@@ -523,6 +535,46 @@ function setupShakeDetection() {
   }
 }
 
+/**
+ * #hero-frame の可視状態を IntersectionObserver で監視し、
+ * 画面外へ出た際に WebGL 描画ループを一時停止し、再表示時にサイズ再同期して再開する。
+ */
+function setupHeroVisibilityPause() {
+  const heroFrame = document.getElementById("hero-frame");
+  if (!heroFrame) return;
+
+  let currentPaused = false;
+  document.documentElement.dataset.webglPaused = "false";
+
+  const applyPaused = (paused) => {
+    if (paused === currentPaused) return;
+    currentPaused = paused;
+    document.documentElement.dataset.webglPaused = paused ? "true" : "false";
+    set_rendering_paused(paused);
+  };
+
+  if (typeof IntersectionObserver === "function") {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          applyPaused(!entry.isIntersecting);
+        }
+      },
+      { threshold: 0 }
+    );
+    observer.observe(heroFrame);
+  }
+
+  if (typeof ResizeObserver === "function") {
+    const resizeObserver = new ResizeObserver(() => {
+      if (!currentPaused) {
+        sync_canvas_size();
+      }
+    });
+    resizeObserver.observe(heroFrame);
+  }
+}
+
 async function bootstrap() {
   const config = await loadSiteConfig();
   const titleEl = document.querySelector(".username");
@@ -550,7 +602,10 @@ async function bootstrap() {
   }
 
   try {
-    const [, titleTex] = await Promise.all([init(), buildTitleTexture(config.username)]);
+    const [, titleTex] = await Promise.all([
+      init({ module_or_path: fetch("./pkg/suya172_eye_bg.wasm", { priority: "high" }) }),
+      buildTitleTexture(config.username),
+    ]);
     start_app(
       "eye-canvas",
       titleTex.rgba,
@@ -560,6 +615,7 @@ async function bootstrap() {
       titleTex.textXMin,
       titleTex.textXMax
     );
+    setupHeroVisibilityPause();
     setupShakeDetection();
   } catch (err) {
     console.error("WebGL2/WASM の初期化に失敗したためフォールバック表示へ切り替えます:", err);

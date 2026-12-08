@@ -7,3 +7,5 @@ Thumbs.db
 SPEC.md
 AGENTS.md
 .wrangler/
+node_modules/
+scripts/__pycache__/

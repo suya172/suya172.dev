@@ -132,7 +132,7 @@ impl EyeRenderer {
 
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
-            gl.clear_color(0.027, 0.043, 0.094, 1.0);
+            gl.clear_color(0.098, 0.098, 0.106, 1.0);
 
             Ok(Self {
                 u_resolution: gl.get_uniform_location(eye_program, "u_resolution"),

@@ -43,6 +43,24 @@ jobs:
         with:
           tool: wasm-pack
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install Node.js dependencies
+        run: npm ci
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
       - name: Format, Clippy, and unit tests
         run: |
           cargo fmt --check
@@ -62,6 +80,20 @@ jobs:
             echo "エラー: WASM バイナリ内にローカルパスが検出されました。" >&2
             exit 1
           fi
+          if grep -q "<!-- PORTFOLIO_SECTION -->" dist/index.html; then
+            echo "エラー: dist/index.html に未結合のプレースホルダが残っています。" >&2
+            exit 1
+          fi
+          for font in \
+            dist/portfolio/assets/fonts/ibm-plex-sans-jp-regular.woff2 \
+            dist/portfolio/assets/fonts/ibm-plex-sans-jp-semibold.woff2 \
+            dist/portfolio/assets/fonts/ibm-plex-mono-regular.woff2 \
+            dist/portfolio/assets/fonts/ibm-plex-mono-semibold.woff2; do
+            if [ ! -s "$font" ]; then
+              echo "エラー: サブセットフォント $font が生成されていません。" >&2
+              exit 1
+            fi
+          done
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3

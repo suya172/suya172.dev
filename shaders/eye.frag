@@ -54,10 +54,10 @@ vec3 evalCosmosBg(vec2 uv) {
     float t = u_time * 0.08;
     vec2 parallax = u_look_dir * 0.06;
 
-    // ベース宇宙グラデーション（#070B18 〜 #0D152B）
+    // ベース宇宙グラデーション（#19191B 〜 #1F222C）
     float vGrad = clamp(uv.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 colVoid = vec3(0.027, 0.043, 0.094); // #070B18
-    vec3 colDeep = vec3(0.051, 0.082, 0.169); // #0D152B
+    vec3 colVoid = vec3(0.098, 0.098, 0.106); // #19191B
+    vec3 colDeep = vec3(0.122, 0.133, 0.173); // #1F222C
     vec3 bg = mix(colVoid, colDeep, smoothstep(0.0, 1.0, vGrad));
 
     // ドメインワーピング付き 3 階調量子化星雲
@@ -65,9 +65,9 @@ vec3 evalCosmosBg(vec2 uv) {
     float warp = fbm3(np + vec2(t * 0.65, -t * 0.42));
     float neb = fbm3(np + vec2(warp * 1.35 - t * 0.3, warp * 0.95 + t * 0.25));
 
-    vec3 colNeb1 = vec3(0.071, 0.118, 0.239); // #121E3D
-    vec3 colNeb2 = vec3(0.102, 0.169, 0.322); // #1A2B52
-    vec3 colNeb3 = vec3(0.106, 0.235, 0.306); // #1B3C4E（ミントシアン星雲帯）
+    vec3 colNeb1 = vec3(0.137, 0.149, 0.196); // #232632
+    vec3 colNeb2 = vec3(0.165, 0.188, 0.255); // #2A3041
+    vec3 colNeb3 = vec3(0.145, 0.227, 0.267); // #253A44（落ち着いたミントシアン星雲帯）
 
     bg = mix(bg, colNeb1, smoothstep(0.40, 0.43, neb));
     bg = mix(bg, colNeb2, smoothstep(0.56, 0.59, neb));

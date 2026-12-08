@@ -21,6 +21,13 @@
       "url": "https://misskey.io/@suya_172",
       "icon": "./assets/icons/misskey.svg",
       "reaction": "star"
+    },
+    {
+      "id": "note",
+      "label": "Note",
+      "url": "https://note.com/suya_172_1",
+      "icon": "./assets/icons/note.svg",
+      "reaction": "heart"
     }
   ]
 }

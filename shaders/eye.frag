@@ -183,6 +183,13 @@ float aaStep(float d) {
     return smoothstep(w, -w, d);
 }
 
+// ガラス越しにわずかに焦点が奥まった柔らかいアンチエイリアス
+const float GLASS_DEFOCUS = 2.2;
+float aaStepSoft(float d, float k) {
+    float w = max(fwidth(d), 0.0015) * k;
+    return smoothstep(w, -w, d);
+}
+
 // セルルック・アウトライン付きパーティクル合成ヘルパー
 void blendToonParticle(inout vec3 col, inout float alpha, float d, float outW, vec3 fillCol, float opacity) {
     if (opacity <= 0.01) return;
@@ -320,31 +327,252 @@ vec4 evalExpressionParticles(vec2 uv, float topRest) {
     return vec4(outCol, outAlpha);
 }
 
-// 手前側 UI と奥側（目玉＋宇宙）の間にある観測窓ガラス風ポストエフェクト
-vec3 applyGlassPane(vec3 sceneCol, vec2 uv, float aspect) {
-    // 1. ごく薄い空気遠近・ガラスティント
-    vec3 glassTint = vec3(0.055, 0.125, 0.235); // #0E203C
-    vec3 col = mix(sceneCol, glassTint, 0.04);
+// ガラスの向こう側にある奥側シーン（宇宙背景＋巨大単眼＋表情パーティクル）を描画する
+vec3 evalBehindGlass(
+    vec2 sampleUv,
+    float aspect,
+    float minRes,
+    float topRest,
+    float R,
+    float R_out,
+    vec3 sc,
+    out float eyeMask
+) {
+    // 未使用パラメータ抑制用（将来的な横長比補正に利用可能）
+    float _aspectKeep = aspect;
+    vec3 bgCol = evalCosmosBg(sampleUv + vec2(0.0) * _aspectKeep);
 
-    // 2. 固定された 2 本の控えめな斜めガラス反射ストライプ
-    float diag = uv.x * 0.72 + uv.y * 0.95;
-    float stripeWide = smoothstep(0.24, 0.18, abs(diag - 0.15)) * 0.018;
-    float stripeThin = smoothstep(0.065, 0.035, abs(diag + 0.22)) * 0.024;
-    vec3 colSheen = vec3(0.847, 0.933, 1.000); // #D8EEFF
-    col += colSheen * (stripeWide + stripeThin);
+    vec3 ro = vec3(0.0, 0.0, 3.2);
+    vec3 rd = normalize(vec3(sampleUv, -2.3));
 
-    // 3. ガラス表面の極小ヘアライン反射
+    vec3 finalCol = bgCol;
+    eyeMask = 0.0;
+
+    float tOut = intersectSphere(ro, rd, sc, R_out);
+    if (tOut >= 0.0) {
+        vec3 oc = ro - sc;
+        float bOut = dot(oc, rd);
+        float cOut = dot(oc, oc) - R_out * R_out;
+        float discOut = max(bOut * bOut - cOut, 0.0);
+        float outerAlpha = clamp(sqrt(discOut) * minRes * 0.16, 0.0, 1.0);
+        eyeMask = outerAlpha;
+
+        vec3 colOutline = vec3(0.078, 0.094, 0.102); // #14181A
+
+        float tBody = intersectSphere(ro, rd, sc, R);
+        if (tBody < 0.0) {
+            finalCol = mix(bgCol, colOutline, outerAlpha);
+        } else {
+            vec3 hitPos = ro + rd * tBody;
+            vec3 N = normalize(hitPos - sc);
+            vec3 V = -rd;
+
+            // 巨大単眼の上部だけ見せるため、基準仰角を +42° 傾けた上で視線追従を加算
+            float yaw = clamp(u_look_dir.x, -1.0, 1.0) * 0.56;
+            float pitch = 0.74 + clamp(u_look_dir.y, -1.0, 1.0) * 0.42;
+
+            float cy = cos(-yaw);
+            float sy = sin(-yaw);
+            float cp = cos(pitch);
+            float sp = sin(pitch);
+
+            vec3 n1 = vec3(cy * N.x + sy * N.z, N.y, -sy * N.x + cy * N.z);
+            vec3 localN = vec3(n1.x, cp * n1.y - sp * n1.z, sp * n1.y + cp * n1.z);
+
+            vec2 eyeP = vec2(atan(localN.x, max(localN.z, 0.0001)), asin(clamp(localN.y, -1.0, 1.0)));
+
+            vec3 colMintLight   = vec3(0.408, 0.827, 0.690); // #68D3B0
+            vec3 colMintShadow1 = vec3(0.247, 0.651, 0.608); // #3FA69B
+            vec3 colMintShadow2 = vec3(0.180, 0.510, 0.522); // #2E8285
+            vec3 colMintRim     = vec3(0.659, 0.953, 0.847); // #A8F3D8
+
+            vec3 colScleraLight  = vec3(0.957, 0.961, 0.969); // #F4F5F7
+            vec3 colScleraShadow = vec3(0.831, 0.863, 0.910); // #D4DCE8
+
+            vec3 colIrisLight  = vec3(1.000, 0.808, 0.361); // #FFCE5C
+            vec3 colIrisShadow = vec3(0.902, 0.635, 0.235); // #E6A23C
+            vec3 colIrisRing   = vec3(1.000, 0.965, 0.839); // #FFF6D6
+
+            vec3 colPupilLight  = vec3(0.722, 0.353, 0.290); // #B85A4A
+            vec3 colPupilShadow = vec3(0.561, 0.247, 0.212); // #8F3F36
+
+            vec3 L = normalize(vec3(0.45, 0.65, 0.62));
+            float NdotL = dot(N, L);
+            float toon1 = smoothstep(0.18, 0.21, NdotL);
+            float toon2 = smoothstep(-0.32, -0.29, NdotL);
+
+            float fresnel = 1.0 - max(dot(N, V), 0.0);
+            float rimMask = smoothstep(0.68, 0.72, fresnel) * smoothstep(-0.10, 0.15, NdotL);
+
+            vec3 mintCol = mix(colMintShadow2, colMintShadow1, toon2);
+            mintCol = mix(mintCol, colMintLight, toon1);
+            mintCol = mix(mintCol, colMintRim, rimMask * 0.75);
+
+            vec3 eyeSurface = mintCol;
+
+            if (localN.z > 0.0) {
+                float dSclera = length(eyeP) - 0.50;
+                float mSclera = aaStepSoft(dSclera, GLASS_DEFOCUS);
+
+                float hp = clamp(u_hover_progress, 0.0, 1.0);
+                float isGitHub  = (u_hover_target == 1) ? hp : 0.0;
+                float isX       = (u_hover_target == 2) ? hp : 0.0;
+                float isMisskey = (u_hover_target == 3) ? hp : 0.0;
+
+                float xPulse = 1.0 + isX * 0.065 * sin(u_stepped_time * 16.0);
+
+                float irisHalfH = 0.095 * xPulse;
+                float irisRadius = 0.132 * xPulse;
+                float dIris = sdCapsule2D(eyeP, vec2(0.0, -irisHalfH), vec2(0.0, irisHalfH), irisRadius);
+                float mIris = aaStepSoft(dIris, GLASS_DEFOCUS);
+
+                float pupilHalfH = 0.050 + isGitHub * 0.016 + isMisskey * 0.010;
+                float pupilRadius = 0.044 - isGitHub * 0.024 + isMisskey * 0.016;
+                float dPupil = sdCapsule2D(eyeP, vec2(0.0, -pupilHalfH), vec2(0.0, pupilHalfH), pupilRadius);
+                float mPupil = aaStepSoft(dPupil, GLASS_DEFOCUS);
+
+                vec3 scleraCol = mix(colScleraShadow, colScleraLight, toon1);
+                vec3 irisCol   = mix(colIrisShadow, colIrisLight, toon1);
+                vec3 pupilCol  = mix(colPupilShadow, colPupilLight, toon1);
+
+                if (isX > 0.01) {
+                    float ringPhase = 0.5 + 0.5 * step(0.0, sin(u_stepped_time * 18.0));
+                    float dRing = abs(dIris + 0.012) - 0.012;
+                    float mRing = aaStepSoft(dRing, GLASS_DEFOCUS) * isX * mix(0.6, 1.0, ringPhase);
+                    irisCol = mix(irisCol, colIrisRing, mRing);
+                }
+
+                vec3 eyeCol = scleraCol;
+                eyeCol = mix(eyeCol, irisCol, mIris);
+                eyeCol = mix(eyeCol, pupilCol, mPupil);
+
+                vec2 hlBasePos = vec2(0.068, 0.095);
+                float mHighlight = 0.0;
+
+                if (isGitHub > 0.5) {
+                    float spScale = 1.0 + 0.15 * sin(u_stepped_time * 14.0);
+                    float dSp = sdCrossSparkle(eyeP - hlBasePos, 0.056 * spScale, 0.016 * spScale);
+                    mHighlight = aaStepSoft(dSp, GLASS_DEFOCUS);
+                } else if (isMisskey > 0.5) {
+                    float starTwinkle = 1.0 + 0.12 * sin(u_stepped_time * 12.0);
+                    vec2 starP = rot2(eyeP - hlBasePos, u_stepped_time * 1.4);
+                    float dStar = sdStar5(starP, 0.048 * starTwinkle, 0.45);
+                    float dSub = length(eyeP - vec2(-0.065, -0.085)) - (0.020 * (1.0 - 0.12 * sin(u_stepped_time * 12.0)));
+                    mHighlight = max(aaStepSoft(dStar, GLASS_DEFOCUS), aaStepSoft(dSub, GLASS_DEFOCUS));
+                } else {
+                    vec2 hpVec = (eyeP - hlBasePos) / vec2(0.035, 0.046);
+                    float dHl = (length(hpVec) - 1.0) * 0.035;
+                    mHighlight = aaStepSoft(dHl, GLASS_DEFOCUS);
+                }
+
+                eyeCol = mix(eyeCol, vec3(1.0), mHighlight * mSclera);
+
+                float b = clamp(u_blink, 0.0, 1.0);
+                float dl = clamp(u_drowsy_lid, 0.0, 1.0);
+                if (b > 0.005 || dl > 0.005) {
+                    float topY = mix(0.56, -0.30, dl);
+                    float botY = mix(-0.56, -0.34, dl);
+                    topY = mix(topY, 0.0, b);
+                    botY = mix(botY, 0.0, b);
+
+                    float lidStrength = max(b, dl);
+                    float lidCurve = 0.06 * eyeP.x * eyeP.x * (1.0 - lidStrength);
+                    float yAdj = eyeP.y + lidCurve;
+
+                    // dLid < 0 が開眼部（中央）、dLid > 0 がまぶた部（上下）
+                    float dLid = max(yAdj - topY, botY - yAdj);
+                    float lidW = mix(0.014, 0.022, lidStrength);
+                    // 開口部を線幅ぶん内側に縮め、閉じかけの2本の線の隙間に白目や瞳の縞が残らないようにする
+                    float mLid = aaStepSoft(dLid + lidW, GLASS_DEFOCUS);
+                    float mLidLine = aaStepSoft(abs(dLid) - lidW, GLASS_DEFOCUS) * mSclera * smoothstep(0.03, 0.14, lidStrength);
+
+                    eyeCol = mix(mintCol, eyeCol, mLid);
+                    eyeCol = mix(eyeCol, colOutline, mLidLine);
+                }
+
+                eyeSurface = mix(eyeSurface, eyeCol, mSclera);
+            }
+
+            float bodyEdge = smoothstep(0.0, 0.08, max(dot(N, V), 0.0));
+            eyeSurface = mix(colOutline, eyeSurface, bodyEdge);
+            finalCol = mix(bgCol, eyeSurface, outerAlpha);
+        }
+    }
+
+    // 表情別セルルック・パーティクルを合成（パースペクティブ投影後の球体上端基準）
+    vec4 pt = evalExpressionParticles(sampleUv, topRest * 0.72);
+    finalCol = mix(finalCol, pt.rgb, pt.a);
+
+    return finalCol;
+}
+
+// 手前側 UI と奥側（目玉＋宇宙）の間にある厚い観測窓ガラス風ポストエフェクト（すべて固定・非まぶしい強度）
+vec3 applyGlassPane(
+    vec3 sceneCol,
+    vec2 uv,
+    float aspect,
+    float frostMask,
+    float eyeMaskCenter,
+    float dEyeEdge
+) {
+    // 1. ソーダ石灰ガラス特有の透過吸収と環境光ベールによる黒レベル微持ち上げ
+    vec3 col = sceneCol * vec3(0.91, 0.96, 0.985);
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, vec3(luma), 0.06 + 0.04 * eyeMaskCenter);
+
+    vec3 ambientVeil = mix(
+        vec3(0.015, 0.028, 0.046),
+        vec3(0.028, 0.052, 0.076),
+        smoothstep(-0.9, 1.0, uv.y)
+    );
+    col = col * 0.93 + ambientVeil;
+
+    // 擬似ソフト拡散（5タップぼかしの代わりに明るさを平均方向へ寄せ、ガラス越しにわずかに奥まった見え方を作る）
+    col = mix(col, vec3(dot(col, vec3(0.333))) * 0.6 + col * 0.4, 0.04 + 0.05 * frostMask);
+
+    // 擬似ブラー靄：ぼかした目玉シルエットの代理色を薄く混ぜ、厚いガラス越しの霞みを再現
+    float entryVis = smoothstep(0.15, 0.95, clamp(u_entry_progress, 0.0, 1.0));
+    float softSil = smoothstep(0.07, -0.09, dEyeEdge) * entryVis;
+    vec3 hazeProxy = mix(vec3(0.05, 0.09, 0.15), vec3(0.56, 0.82, 0.78), softSil);
+    col = mix(col, hazeProxy, 0.10 + 0.10 * frostMask);
+    // 全体にごく淡い乳白ブルーの霧
+    col = mix(col, vec3(0.30, 0.42, 0.52), 0.035 + 0.05 * frostMask);
+
+    // 2. 目玉の明かりによるガラス内面への控えめな照り返し（Glass Proximity Scatter）
+    float haloOuter = exp(-max(dEyeEdge, 0.0) * 7.5) * smoothstep(-0.28, 0.06, dEyeEdge);
+    float haloInner = smoothstep(0.10, -0.22, dEyeEdge) * (0.30 + 0.70 * frostMask);
+    float scatter = (haloOuter * (0.55 + 0.65 * frostMask) + haloInner * 0.28) * entryVis;
+    col += vec3(0.54, 0.90, 0.82) * scatter * 0.10;
+
+    // 3. 固定・まぶしくない自然な斜めガラス反射（上側から下側へ自然にフェード）
+    float topFade = smoothstep(-0.95, 0.95, uv.y);
+    float diag = uv.x * 0.68 + uv.y * 0.92 + uv.x * uv.x * 0.055;
+    float stripeWide = smoothstep(0.32, 0.12, abs(diag - 0.16)) * (0.012 + 0.014 * topFade);
+    float stripeThin = smoothstep(0.075, 0.025, abs(diag + 0.24)) * (0.012 + 0.016 * topFade);
+    float stripeSub  = smoothstep(0.18, 0.04, abs(diag - 0.78)) * (0.008 * topFade);
+    vec3 colSheen = vec3(0.82, 0.93, 1.00);
+    col += colSheen * (stripeWide + stripeThin + stripeSub);
+
+    // 4. 繊細なフロストムラ・結露微粒子・固定ヘアライン
+    col = mix(col, vec3(0.42, 0.60, 0.72), frostMask * 0.045);
+
     float microLine = smoothstep(0.008, 0.002, abs(fract((uv.x * 0.8 + uv.y * 1.1) * 4.5) - 0.5))
-        * step(0.82, vnoise(uv * 2.2 + vec2(3.1, 7.4))) * 0.008;
+        * step(0.84, vnoise(uv * 2.2 + vec2(3.1, 7.4))) * 0.008;
     col += vec3(0.659, 0.953, 0.847) * microLine;
 
-    // 4. 強化ガラスの外周ベベル・エッジリムと穏やかな周辺減光
+    // 結露微粒子は vnoise ではなく軽量な 1 回ハッシュで生成
+    float dewMask = step(0.992, hash21(floor(uv * 90.0))) * (0.35 + 0.65 * frostMask);
+    col += vec3(0.72, 0.90, 0.98) * dewMask * 0.014;
+
+    // 5. 厚い強化ガラスの二重ベベルエッジ＆ソーダガラス青緑リム＋穏やかな周辺減光
     vec2 edgeN = vec2(abs(uv.x) / max(aspect, 0.1), abs(uv.y));
     float boxEdge = max(edgeN.x, edgeN.y);
-    float bevelRim = smoothstep(0.955, 0.985, boxEdge) * 0.065;
-    float vignette = smoothstep(0.78, 1.22, length(edgeN * vec2(0.85, 0.95)));
-    col *= mix(1.0, 0.90, vignette);
-    col += vec3(0.435, 0.659, 0.863) * bevelRim; // #6FA8DC
+    float innerBevel = smoothstep(0.014, 0.003, abs(boxEdge - 0.956));
+    float outerRim = smoothstep(0.968, 0.996, boxEdge);
+    float vignette = smoothstep(0.75, 1.24, length(edgeN * vec2(0.84, 0.94)));
+    col *= mix(1.0, 0.87, vignette);
+    col += vec3(0.74, 0.90, 0.98) * innerBevel * 0.055;
+    col += vec3(0.35, 0.79, 0.72) * outerRim * 0.115;
 
     return clamp(col, 0.0, 1.0);
 }
@@ -354,15 +582,29 @@ void main() {
     float aspect = u_resolution.x / minRes;
     vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / (0.5 * minRes);
 
-    // ガラス表面の微細な屈折ディストーション（外周曲率＋微ウェーブ）
+    // 画面端・ベベル帯の幾何情報を算出
+    vec2 edgeN = vec2(abs(uv.x) / max(aspect, 0.1), abs(uv.y));
     vec2 edgeVec = vec2(uv.x / max(aspect, 0.1), uv.y);
     float edgeDist = dot(edgeVec, edgeVec);
-    float glassWave = (vnoise(uv * 3.2) - 0.5) * 0.0045;
-    vec2 glassUv = uv - uv * (edgeDist * 0.012) + vec2(glassWave, -glassWave * 0.7);
+    float edgeFactor = clamp(edgeDist, 0.0, 1.5);
+    float boxEdge = max(edgeN.x, edgeN.y);
+    float bevelZone = smoothstep(0.948, 0.994, boxEdge);
 
-    vec3 bgCol = evalCosmosBg(glassUv);
+    // 固定フロストマスク（1回の vnoise で四隅と下端〜目玉周辺に広がる自然な艶ムラを生成）
+    float baseFrost = smoothstep(0.40, 0.80, vnoise(uv * 2.2 + vec2(4.2, -1.9)));
+    float cornerBias = smoothstep(0.45, 1.15, length(edgeN));
+    float bottomBias = smoothstep(0.25, -0.95, uv.y) * 0.35;
+    float frostMask = clamp(baseFrost * (0.35 + 0.65 * max(cornerBias, bottomBias)), 0.0, 1.0);
 
-    // 画面下部に大きく弧を描き、上 30〜35% のみ見える巨大単眼
+    // ガラス表面の微細な屈折ディストーション（外周曲率＋単一周波ウェーブ＋ベベルプリズム）
+    float glassWave = (vnoise(uv * 3.2) - 0.5) * 0.0040;
+    vec2 edgeDir = edgeVec / max(length(edgeVec), 1e-4);
+    vec2 glassUv = uv
+        - uv * (edgeDist * 0.011)
+        + vec2(glassWave, -glassWave * 0.7)
+        - edgeDir * (bevelZone * 0.024);
+
+    // 画面下部に大きく弧を描き、上 30〜35% のみ見える巨大単眼ジオメトリ
     float R = clamp(aspect * 0.72, 0.95, 1.45);
     float outlineW = (9.5 / minRes) * clamp(R, 0.95, 1.35);
     float R_out = R + outlineW;
@@ -373,167 +615,29 @@ void main() {
     float centerY = mix(startCenterY, restCenterY, clamp(u_entry_progress, 0.0, 1.0)) + u_eye_offset.y;
 
     vec3 sc = vec3(u_eye_offset.x, centerY, 0.0);
+
+    // 奥側シーンを 1 回だけ評価（軽量化のため 5 タップを廃止）
+    float eyeMask;
+    vec3 sceneCol = evalBehindGlass(glassUv, aspect, minRes, topRest, R, R_out, sc, eyeMask);
+
+    // 球表面からの見かけ距離（ガラス内面照り返しハロー＆擬似色収差用）
     vec3 ro = vec3(0.0, 0.0, 3.2);
-    vec3 rd = normalize(vec3(glassUv, -2.3));
+    vec3 rdC = normalize(vec3(glassUv, -2.3));
+    vec3 ocC = ro - sc;
+    float projC = dot(ocC, rdC);
+    float dRayC = length(ocC - rdC * projC);
+    float dEyeEdge = dRayC - R;
 
-    vec3 finalCol = bgCol;
-
-    float tOut = intersectSphere(ro, rd, sc, R_out);
-    if (tOut >= 0.0) {
-        vec3 oc = ro - sc;
-        float bOut = dot(oc, rd);
-        float cOut = dot(oc, oc) - R_out * R_out;
-        float discOut = max(bOut * bOut - cOut, 0.0);
-        float outerAlpha = clamp(sqrt(discOut) * minRes * 0.35, 0.0, 1.0);
-
-        vec3 colOutline = vec3(0.078, 0.094, 0.102); // #14181A
-
-        float tBody = intersectSphere(ro, rd, sc, R);
-        if (tBody < 0.0) {
-            finalCol = mix(bgCol, colOutline, outerAlpha);
-        } else {
-
-    vec3 hitPos = ro + rd * tBody;
-    vec3 N = normalize(hitPos - sc);
-    vec3 V = -rd;
-
-    // 巨大単眼の上部だけ見せるため、基準仰角を +42° 傾けた上で視線追従を加算
-    float yaw = clamp(u_look_dir.x, -1.0, 1.0) * 0.56;
-    float pitch = 0.74 + clamp(u_look_dir.y, -1.0, 1.0) * 0.42;
-
-    float cy = cos(-yaw);
-    float sy = sin(-yaw);
-    float cp = cos(pitch);
-    float sp = sin(pitch);
-
-    vec3 n1 = vec3(cy * N.x + sy * N.z, N.y, -sy * N.x + cy * N.z);
-    vec3 localN = vec3(n1.x, cp * n1.y - sp * n1.z, sp * n1.y + cp * n1.z);
-
-    vec2 eyeP = vec2(atan(localN.x, max(localN.z, 0.0001)), asin(clamp(localN.y, -1.0, 1.0)));
-
-    vec3 colMintLight   = vec3(0.408, 0.827, 0.690); // #68D3B0
-    vec3 colMintShadow1 = vec3(0.247, 0.651, 0.608); // #3FA69B
-    vec3 colMintShadow2 = vec3(0.180, 0.510, 0.522); // #2E8285
-    vec3 colMintRim     = vec3(0.659, 0.953, 0.847); // #A8F3D8
-
-    vec3 colScleraLight  = vec3(0.957, 0.961, 0.969); // #F4F5F7
-    vec3 colScleraShadow = vec3(0.831, 0.863, 0.910); // #D4DCE8
-
-    vec3 colIrisLight  = vec3(1.000, 0.808, 0.361); // #FFCE5C
-    vec3 colIrisShadow = vec3(0.902, 0.635, 0.235); // #E6A23C
-    vec3 colIrisRing   = vec3(1.000, 0.965, 0.839); // #FFF6D6
-
-    vec3 colPupilLight  = vec3(0.722, 0.353, 0.290); // #B85A4A
-    vec3 colPupilShadow = vec3(0.561, 0.247, 0.212); // #8F3F36
-
-    vec3 L = normalize(vec3(0.45, 0.65, 0.62));
-    float NdotL = dot(N, L);
-    float toon1 = smoothstep(0.18, 0.21, NdotL);
-    float toon2 = smoothstep(-0.32, -0.29, NdotL);
-
-    float fresnel = 1.0 - max(dot(N, V), 0.0);
-    float rimMask = smoothstep(0.68, 0.72, fresnel) * smoothstep(-0.10, 0.15, NdotL);
-
-    vec3 mintCol = mix(colMintShadow2, colMintShadow1, toon2);
-    mintCol = mix(mintCol, colMintLight, toon1);
-    mintCol = mix(mintCol, colMintRim, rimMask * 0.75);
-
-    vec3 eyeSurface = mintCol;
-
-    if (localN.z > 0.0) {
-        float dSclera = length(eyeP) - 0.50;
-        float mSclera = aaStep(dSclera);
-
-        float hp = clamp(u_hover_progress, 0.0, 1.0);
-        float isGitHub  = (u_hover_target == 1) ? hp : 0.0;
-        float isX       = (u_hover_target == 2) ? hp : 0.0;
-        float isMisskey = (u_hover_target == 3) ? hp : 0.0;
-
-        float xPulse = 1.0 + isX * 0.065 * sin(u_stepped_time * 16.0);
-
-        float irisHalfH = 0.095 * xPulse;
-        float irisRadius = 0.132 * xPulse;
-        float dIris = sdCapsule2D(eyeP, vec2(0.0, -irisHalfH), vec2(0.0, irisHalfH), irisRadius);
-        float mIris = aaStep(dIris);
-
-        float pupilHalfH = 0.050 + isGitHub * 0.016 + isMisskey * 0.010;
-        float pupilRadius = 0.044 - isGitHub * 0.024 + isMisskey * 0.016;
-        float dPupil = sdCapsule2D(eyeP, vec2(0.0, -pupilHalfH), vec2(0.0, pupilHalfH), pupilRadius);
-        float mPupil = aaStep(dPupil);
-
-        vec3 scleraCol = mix(colScleraShadow, colScleraLight, toon1);
-        vec3 irisCol   = mix(colIrisShadow, colIrisLight, toon1);
-        vec3 pupilCol  = mix(colPupilShadow, colPupilLight, toon1);
-
-        if (isX > 0.01) {
-            float ringPhase = 0.5 + 0.5 * step(0.0, sin(u_stepped_time * 18.0));
-            float dRing = abs(dIris + 0.012) - 0.012;
-            float mRing = aaStep(dRing) * isX * mix(0.6, 1.0, ringPhase);
-            irisCol = mix(irisCol, colIrisRing, mRing);
-        }
-
-        vec3 eyeCol = scleraCol;
-        eyeCol = mix(eyeCol, irisCol, mIris);
-        eyeCol = mix(eyeCol, pupilCol, mPupil);
-
-        vec2 hlBasePos = vec2(0.068, 0.095);
-        float mHighlight = 0.0;
-
-        if (isGitHub > 0.5) {
-            float spScale = 1.0 + 0.15 * sin(u_stepped_time * 14.0);
-            float dSp = sdCrossSparkle(eyeP - hlBasePos, 0.056 * spScale, 0.016 * spScale);
-            mHighlight = aaStep(dSp);
-        } else if (isMisskey > 0.5) {
-            float starTwinkle = 1.0 + 0.12 * sin(u_stepped_time * 12.0);
-            vec2 starP = rot2(eyeP - hlBasePos, u_stepped_time * 1.4);
-            float dStar = sdStar5(starP, 0.048 * starTwinkle, 0.45);
-            float dSub = length(eyeP - vec2(-0.065, -0.085)) - (0.020 * (1.0 - 0.12 * sin(u_stepped_time * 12.0)));
-            mHighlight = max(aaStep(dStar), aaStep(dSub));
-        } else {
-            vec2 hpVec = (eyeP - hlBasePos) / vec2(0.035, 0.046);
-            float dHl = (length(hpVec) - 1.0) * 0.035;
-            mHighlight = aaStep(dHl);
-        }
-
-        eyeCol = mix(eyeCol, vec3(1.0), mHighlight * mSclera);
-
-        float b = clamp(u_blink, 0.0, 1.0);
-        float dl = clamp(u_drowsy_lid, 0.0, 1.0);
-        if (b > 0.005 || dl > 0.005) {
-            float topY = mix(0.56, -0.30, dl);
-            float botY = mix(-0.56, -0.34, dl);
-            topY = mix(topY, 0.0, b);
-            botY = mix(botY, 0.0, b);
-
-            float lidStrength = max(b, dl);
-            float lidCurve = 0.06 * eyeP.x * eyeP.x * (1.0 - lidStrength);
-            float yAdj = eyeP.y + lidCurve;
-
-            // dLid < 0 が開眼部（中央）、dLid > 0 がまぶた部（上下）
-            float dLid = max(yAdj - topY, botY - yAdj);
-            float mLid = aaStep(dLid);
-            float dLidLine = abs(dLid) - mix(0.014, 0.022, lidStrength);
-            float mLidLine = aaStep(dLidLine) * mSclera * smoothstep(0.03, 0.14, lidStrength);
-
-            eyeCol = mix(mintCol, eyeCol, mLid);
-            eyeCol = mix(eyeCol, colOutline, mLidLine);
-        }
-
-        eyeSurface = mix(eyeSurface, eyeCol, mSclera);
-    }
-
-            float bodyEdge = smoothstep(0.0, 0.08, max(dot(N, V), 0.0));
-            eyeSurface = mix(colOutline, eyeSurface, bodyEdge);
-            finalCol = mix(bgCol, eyeSurface, outerAlpha);
-        }
-    }
-
-    // 表情別セルルック・パーティクルを合成（パースペクティブ投影後の球体上端基準）
-    vec4 pt = evalExpressionParticles(glassUv, topRest * 0.72);
-    finalCol = mix(finalCol, pt.rgb, pt.a);
+    // 目玉輪郭沿いの擬似 RGB 分散（厚いガラスの屈折による色ずれを解析的に近似）
+    float pxUv = 2.0 / minRes;
+    float fringeW = pxUv * (1.6 + edgeFactor * 1.8 + bevelZone * 2.0);
+    float fringe = smoothstep(fringeW, 0.0, abs(dEyeEdge)) * smoothstep(0.15, 0.95, clamp(u_entry_progress, 0.0, 1.0));
+    float side = clamp(edgeVec.x * 1.5 + 0.25, -1.0, 1.0);
+    sceneCol += vec3(0.05 * max(side, 0.0), 0.0, 0.06 * max(-side, 0.0)) * fringe;
+    sceneCol += vec3(0.03, 0.0, 0.04) * fringe * bevelZone;
 
     // 観測窓ガラス越しエフェクトを奥側シーン全体に適用
-    finalCol = applyGlassPane(finalCol, uv, aspect);
+    vec3 finalCol = applyGlassPane(sceneCol, uv, aspect, frostMask, eyeMask, dEyeEdge);
 
     fragColor = vec4(finalCol, 1.0);
 }

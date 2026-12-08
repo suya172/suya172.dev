@@ -1,63 +1,63 @@
 # suya172.dev
 
-個人プロフィールサイト `suya172.dev` のソースコードです。  
-フレームワークに依存しない静的 HTML / CSS と、Rust (WebAssembly) + WebGL2 (GLSL ES 3.00) によるアニメ調（セルルック）シェーダーで構成されています。
+Source code for the personal profile site `suya172.dev`.  
+Built with framework-free static HTML/CSS and anime-style cel-shaded shaders powered by Rust (WebAssembly) + WebGL2 (GLSL ES 3.00).
 
-## 主な特徴
-* **宇宙ノイズ背景 & 観測窓ガラス越しシェーダー**: 量子化 fBm 星雲・パララックス星空・控えめなガラス反射により、手前側の UI と奥側の単眼・宇宙空間の奥行きを表現しています。
-* **セルルック巨大単眼**: 解析的レイ-球交差と球面 SDF で描画し、カーソル追従・自動まばたき・放置時のうとうと（船漕ぎ）アニメーション・SNS ホバー時の 15fps コマ落とし表情＆パーティクルを備えています。
-* **`@suya172` タイトルシェーダー**: セルフホストした Nerd Font テクスチャに対し、立体アウトライン・2 段押し出しシャドウ・カーソル連動オーロラシマー・マイクログリッチを描画します。
-* **設定分離＆自動レイアウト**: `config/links.json` のリンク数に応じて枠サイズ・間隔・余白を自動調整します。
-* **ポップなカスタムカーソル**: 2 階調セル影付き矢印カーソルと、移動・クリックに反応するセルルック軌跡パーティクルを描画します。
-* **フォールバック & アクセシビリティ**: WebGL2 非対応時は静的 SVG へフォールバックし、`prefers-reduced-motion: reduce` 時はアニメーションを抑制します。
-
----
-
-## 技術スタック
-* **フロントエンド**: Semantic HTML5 / Vanilla CSS3 / ES Modules（JavaScript フレームワーク不使用）
-* **グラフィックス / 状態管理**: Rust (`1.99.0`, `rust-toolchain.toml` でピン留め) + WebAssembly (`wasm-bindgen`, `web-sys`, `glow`) + WebGL2 / GLSL ES 3.00
-* **ビルド / 最適化**: `wasm-pack` + `wasm-opt -Oz`
-* **ホスティング / セキュリティ**: Cloudflare Pages + `public/_headers`（厳格な CSP / `nosniff` / `DENY`）
+## Features
+* **Cosmic Noise Background & Observation-Window Glass Shader**: Quantized fBm nebulae, parallax starfields, soft optical diffusion, subtle chromatic dispersion, fixed low-glare reflections, and beveled soda-lime glass edges create clear depth separation between the foreground UI and the cyclops eye behind the glass.
+* **Cel-Shaded Giant Cyclops Eye**: Rendered via analytical ray-sphere intersection and spherical SDFs, featuring cursor tracking, automatic blinking, an idle drowsy nodding animation, and 15fps stepped expressions with matching particles on SNS link hover.
+* **`@suya172` Title Shader**: Renders a self-hosted Nerd Font texture with a crisp outline, 2-layer extruded shadow, cursor-reactive aurora shimmer, and micro-glitch effects.
+* **Externalized Config & Auto Layout**: Automatically adjusts card sizes, spacing, and margins based on the number of entries in `config/links.json`.
+* **Pop Custom Cursor**: Displays a two-tone cel-shaded arrow cursor with cel-style trail particles reacting to pointer movement and clicks.
+* **Fallback & Accessibility**: Gracefully falls back to a static SVG when WebGL2 is unavailable and suppresses motion under `prefers-reduced-motion: reduce`.
 
 ---
 
-## ディレクトリ構成
+## Tech Stack
+* **Frontend**: Semantic HTML5 / Vanilla CSS3 / ES Modules (zero JavaScript frameworks)
+* **Graphics & State**: Rust (`1.99.0`, pinned via `rust-toolchain.toml`) + WebAssembly (`wasm-bindgen`, `web-sys`, `glow`) + WebGL2 / GLSL ES 3.00
+* **Build & Optimization**: `wasm-pack` + `wasm-opt -Oz`
+* **Hosting & Security**: Cloudflare Pages + `public/_headers` (strict CSP / `nosniff` / `DENY`)
+
+---
+
+## Directory Structure
 
 ```text
 .
-├── Cargo.toml                  # Rust 依存関係・Release/wasm-opt 設定
+├── Cargo.toml                  # Rust dependencies and Release/wasm-opt profile
 ├── Makefile                    # check / test / build / serve / clean
-├── rust-toolchain.toml         # Rust ツールチェーン・ターゲット固定
+├── rust-toolchain.toml         # Pinned Rust toolchain and target
 ├── config/
-│   └── links.json              # ユーザー名・SNS リンク・アイコン設定
+│   └── links.json              # Username, SNS links, and icon configuration
 ├── public/
-│   └── _headers                # Cloudflare Pages 用セキュリティヘッダ
+│   └── _headers                # Security headers for Cloudflare Pages
 ├── scripts/
-│   ├── build.sh                # WASM ビルド＆dist/ 生成スクリプト
-│   └── prepare_assets.py       # Nerd Font WOFF2 サブセット生成スクリプト
+│   ├── build.sh                # WASM build and dist/ packaging script
+│   └── prepare_assets.py       # Nerd Font WOFF2 subsetting script
 ├── shaders/
-│   ├── eye.vert                # 単眼・宇宙背景用頂点シェーダー
-│   ├── eye.frag                # 宇宙ノイズ・巨大単眼・パーティクル・ガラス越しシェーダー
-│   ├── title.vert              # タイトル用頂点シェーダー
-│   └── title.frag              # @suya172 タイトル用シェーダー
+│   ├── eye.vert                # Vertex shader for the eye and cosmic background
+│   ├── eye.frag                # Cosmic noise, cyclops eye, particles, and glass shader
+│   ├── title.vert              # Vertex shader for the title
+│   └── title.frag              # Shader for the @suya172 title
 ├── src/
-│   ├── lib.rs                  # WASM エントリポイント・DOM イベント・rAF ループ
-│   ├── renderer.rs             # WebGL2 初期化・シェーダー描画
-│   └── state.rs                # 状態機械・視線追従・うとうと・コマ落としタイマー
+│   ├── lib.rs                  # WASM entry point, DOM events, and rAF loop
+│   ├── renderer.rs             # WebGL2 initialization and shader rendering
+│   └── state.rs                # State machine, gaze tracking, drowsy mode, stepped timer
 └── web/
     ├── index.html
     ├── style.css
-    ├── main.js                 # links.json 読込・動的DOM生成・カスタムカーソル・WASM起動
+    ├── main.js                 # Loads links.json, builds DOM, custom cursor, boots WASM
     └── assets/
-        ├── eye-fallback.svg    # WebGL2 非対応時フォールバック SVG
-        ├── fonts/              # セルフホスト Nerd Font (WOFF2)
-        └── icons/              # SNS 用 SVG アイコン
+        ├── eye-fallback.svg    # Static SVG fallback when WebGL2 is unavailable
+        ├── fonts/              # Self-hosted Nerd Font (WOFF2)
+        └── icons/              # SVG icons for SNS links
 ```
 
 ---
 
-## リンク・アイコンの編集方法
-[config/links.json](config/links.json) の `links` 配列を編集し、対応する SVG を `web/assets/icons/` に配置します。リンク数に応じてレイアウトが自動調整されます。
+## Editing Links & Icons
+Edit the `links` array in [config/links.json](config/links.json) and place the corresponding SVG files under `web/assets/icons/`. The layout automatically adapts to the number of links.
 
 ```json
 {
@@ -73,48 +73,48 @@
   ]
 }
 ```
-* `reaction`: `"sparkle"` / `"lockon"` / `"star"` から指定できます（省略時は順番に自動割り当て）。
+* `reaction`: Choose from `"sparkle"`, `"lockon"`, or `"star"` (assigned automatically in sequence if omitted).
 
 ---
 
-## ビルド・ローカル開発手順
+## Build & Local Development
 
-### 前提ツール
-* Rust ツールチェーン（`rustup` が `rust-toolchain.toml` に従って `1.99.0` と `wasm32-unknown-unknown` ターゲットを導入します）
+### Prerequisites
+* Rust toolchain (`rustup` automatically installs `1.99.0` and the `wasm32-unknown-unknown` target per `rust-toolchain.toml`)
 * `wasm-pack`
 
 ```bash
-# 未導入の場合の例
+# Example setup if not already installed
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack
 ```
 
-### コマンド一覧
+### Commands
 
 ```bash
-# フォーマット・Clippy 検査（警告ゼロ）
+# Check formatting and Clippy lints (zero warnings)
 make check
 
-# Rust ユニットテスト
+# Run Rust unit tests
 make test
 
-# 本番ビルド（dist/ を生成）
+# Build production bundle (outputs to dist/)
 make build
 
-# ローカル配信確認（http://localhost:8080）
+# Serve locally for verification (http://localhost:8080)
 make serve
 ```
 
-### Cloudflare Pages デプロイ設定
-* **自動デプロイ（GitHub Actions）**: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)
-  * `main` ブランチへの `push` をトリガーに、`cargo fmt` / `clippy` / `test`、`bash scripts/build.sh`、および `dist/` のパス混入検査を実行したうえで Cloudflare Pages へ自動デプロイします。
-  * GitHub Secrets / Variables に登録された `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を使用します（プロジェクト名が `suya172-dev` と異なる場合は Repository Variables に `CLOUDFLARE_PAGES_PROJECT` を設定するか、ワークフロー内の `--project-name` を変更してください）。
-* **Cloudflare Pages Git 連携を使う場合**:
+### Cloudflare Pages Deployment
+* **Automated Deployment (GitHub Actions)**: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)
+  * Triggered on `push` to `main`. Runs `cargo fmt`, `clippy`, `test`, `bash scripts/build.sh`, and a local-path leak check on `dist/` before deploying to Cloudflare Pages.
+  * Uses `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` configured in GitHub Secrets/Variables (if your project name differs from `suya172-dev`, set `CLOUDFLARE_PAGES_PROJECT` in Repository Variables or update `--project-name` in the workflow).
+* **Using Cloudflare Pages Git Integration**:
   * **Build command**: `bash scripts/build.sh`
   * **Build output directory**: `dist`
 
 ---
 
-## クレジット
-* **単眼キャラクター モチーフ元アイコン製作**: `@bbb8627`（[Picrew: 48225](https://picrew.me/ja/image_maker/48225/)）
-* 使用しているフォントおよび SNS アイコンのライセンス表記は [CREDITS.md](CREDITS.md) を参照してください。
+## Credits
+* **Original Cyclops Icon Design**: `@bbb8627` ([Picrew: 48225](https://picrew.me/ja/image_maker/48225/))
+* See [CREDITS.md](CREDITS.md) for font and SNS icon license details.

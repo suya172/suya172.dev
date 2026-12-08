@@ -1,33 +1,33 @@
 @font-face {
   font-family: "JetBrainsMono Nerd Font";
-  src: url("./assets/fonts/JetBrainsMonoNerdFont-Bold.woff2") format("woff2");
+  src: url("/assets/fonts/JetBrainsMonoNerdFont-Bold.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  --bg: #19191b;
+  --bg: #121822;
   --page-bg: #f5f5f3;
   --page-fg: #242426;
   --frame-border: #dcdcd8;
-  --fg: #E6EDF7;
-  --outline: #14181A;
-  --mint: #68D3B0;
-  --mint-shadow: #3FA69B;
-  --mint-rim: #A8F3D8;
-  --sclera: #F4F5F7;
-  --sclera-shadow: #D4DCE8;
-  --iris: #FFCE5C;
-  --iris-shadow: #E6A23C;
+  --fg: #e6edf7;
+  --outline: #14181a;
+  --mint: #68d3b0;
+  --mint-shadow: #3fa69b;
+  --mint-rim: #a8f3d8;
+  --sclera: #f4f5f7;
+  --sclera-shadow: #d4dce8;
+  --iris: #ffce5c;
+  --iris-shadow: #e6a23c;
 
   /* かわいくてぷっくり透明感のあるピル型SNSボタン用変数 */
   --pill-bg: rgba(16, 24, 42, 0.68);
   --pill-border: rgba(255, 255, 255, 0.24);
   --pill-highlight: rgba(255, 255, 255, 0.28);
-  --pill-fg: #F7FBFA;
-  --pill-badge-bg: linear-gradient(145deg, #D5FAEE 0%, #9EE9CF 100%);
-  --pill-badge-hover-bg: linear-gradient(145deg, #FFF7CC 0%, #FFE066 100%);
+  --pill-fg: #f7fbfa;
+  --pill-badge-bg: linear-gradient(145deg, #d5faee 0%, #9ee9cf 100%);
+  --pill-badge-hover-bg: linear-gradient(145deg, #fff7cc 0%, #ffe066 100%);
   --pill-hover-bg: rgba(235, 252, 246, 0.94);
   --pill-hover-fg: #102026;
 
@@ -71,33 +71,37 @@ html[data-link-density="dense"] {
   --links-gap: 10px;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+/* Tailwind CSS v4 の @layer utilities を上書きしないようリセット規則は @layer base 内に収める */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-html {
-  scroll-behavior: smooth;
-}
+  html {
+    scroll-behavior: smooth;
+  }
 
-html,
-body,
-.hero-outer,
-.hero-outer * {
-  margin: 0;
-  padding: 0;
-}
+  html,
+  body,
+  .hero-outer,
+  .hero-outer * {
+    margin: 0;
+    padding: 0;
+  }
 
-html,
-body {
-  min-height: 100svh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  background-color: var(--page-bg);
-  color: var(--page-fg);
-  font-family: "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  -webkit-font-smoothing: antialiased;
+  html,
+  body {
+    min-height: 100svh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background-color: var(--page-bg);
+    color: var(--page-fg);
+    font-family:
+      "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    -webkit-font-smoothing: antialiased;
+  }
 }
 
 /* デスクトップ精密ポインタ環境ではヒーローフレーム上のみポップなカスタムカーソルを表示 */
@@ -118,6 +122,15 @@ body {
   z-index: 0;
   pointer-events: none;
   display: block;
+}
+
+.eye-canvas {
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+html[data-webgl-ready="true"] .eye-canvas {
+  opacity: 1;
 }
 
 .eye-fallback {
@@ -163,8 +176,8 @@ html[data-webgl-fallback="true"] .eye-fallback {
   border-radius: inherit;
   pointer-events: none;
   box-shadow:
-    inset 0 2px 16px rgba(0, 0, 0, 0.40),
-    inset 0 -10px 26px rgba(0, 0, 0, 0.30),
+    inset 0 2px 16px rgba(0, 0, 0, 0.4),
+    inset 0 -10px 26px rgba(0, 0, 0, 0.3),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
@@ -204,7 +217,10 @@ html[data-webgl-fallback="true"] .eye-fallback {
   text-decoration: none;
   user-select: none;
   -webkit-user-select: none;
-  transition: color 200ms ease, background-color 200ms ease, transform 200ms ease;
+  transition:
+    color 200ms ease,
+    background-color 200ms ease,
+    transform 200ms ease;
   animation: scrollCueFloat 2.4s ease-in-out infinite;
 }
 
@@ -224,12 +240,13 @@ html[data-webgl-fallback="true"] .eye-fallback {
 }
 
 .scroll-cue:focus-visible {
-  outline: 2px solid #9EE9CF;
+  outline: 2px solid #9ee9cf;
   outline-offset: 3px;
 }
 
 @keyframes scrollCueFloat {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0);
   }
   50% {
@@ -244,7 +261,8 @@ html[data-link-density="dense"] .profile {
 }
 
 .username {
-  font-family: "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family:
+    "JetBrainsMono Nerd Font", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: clamp(2.4rem, 7vw, 5rem);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -271,22 +289,54 @@ html:not([data-webgl-fallback="true"]) .username-char {
   animation: fadeSlideInTitleChar 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.username-char:nth-child(1)  { animation-delay: 0ms; }
-.username-char:nth-child(2)  { animation-delay: 55ms; }
-.username-char:nth-child(3)  { animation-delay: 110ms; }
-.username-char:nth-child(4)  { animation-delay: 165ms; }
-.username-char:nth-child(5)  { animation-delay: 220ms; }
-.username-char:nth-child(6)  { animation-delay: 275ms; }
-.username-char:nth-child(7)  { animation-delay: 330ms; }
-.username-char:nth-child(8)  { animation-delay: 385ms; }
-.username-char:nth-child(9)  { animation-delay: 440ms; }
-.username-char:nth-child(10) { animation-delay: 495ms; }
-.username-char:nth-child(11) { animation-delay: 550ms; }
-.username-char:nth-child(12) { animation-delay: 605ms; }
-.username-char:nth-child(13) { animation-delay: 660ms; }
-.username-char:nth-child(14) { animation-delay: 715ms; }
-.username-char:nth-child(15) { animation-delay: 770ms; }
-.username-char:nth-child(16) { animation-delay: 825ms; }
+.username-char:nth-child(1) {
+  animation-delay: 0ms;
+}
+.username-char:nth-child(2) {
+  animation-delay: 55ms;
+}
+.username-char:nth-child(3) {
+  animation-delay: 110ms;
+}
+.username-char:nth-child(4) {
+  animation-delay: 165ms;
+}
+.username-char:nth-child(5) {
+  animation-delay: 220ms;
+}
+.username-char:nth-child(6) {
+  animation-delay: 275ms;
+}
+.username-char:nth-child(7) {
+  animation-delay: 330ms;
+}
+.username-char:nth-child(8) {
+  animation-delay: 385ms;
+}
+.username-char:nth-child(9) {
+  animation-delay: 440ms;
+}
+.username-char:nth-child(10) {
+  animation-delay: 495ms;
+}
+.username-char:nth-child(11) {
+  animation-delay: 550ms;
+}
+.username-char:nth-child(12) {
+  animation-delay: 605ms;
+}
+.username-char:nth-child(13) {
+  animation-delay: 660ms;
+}
+.username-char:nth-child(14) {
+  animation-delay: 715ms;
+}
+.username-char:nth-child(15) {
+  animation-delay: 770ms;
+}
+.username-char:nth-child(16) {
+  animation-delay: 825ms;
+}
 
 .social-links {
   display: flex;
@@ -322,23 +372,43 @@ html:not([data-webgl-fallback="true"]) .username-char {
   -webkit-user-select: none;
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
+  opacity: 0;
   transition:
     transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
     background-color 200ms ease,
     border-color 200ms ease,
     color 200ms ease,
     box-shadow 260ms ease;
+}
+
+html[data-hero-ready="true"] .social-link {
   animation: fadeSlideInIcon 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-.social-link:nth-child(1) { animation-delay: 320ms; }
-.social-link:nth-child(2) { animation-delay: 430ms; }
-.social-link:nth-child(3) { animation-delay: 540ms; }
-.social-link:nth-child(4) { animation-delay: 650ms; }
-.social-link:nth-child(5) { animation-delay: 760ms; }
-.social-link:nth-child(6) { animation-delay: 870ms; }
-.social-link:nth-child(7) { animation-delay: 980ms; }
-.social-link:nth-child(8) { animation-delay: 1090ms; }
+.social-link:nth-child(1) {
+  animation-delay: 320ms;
+}
+.social-link:nth-child(2) {
+  animation-delay: 430ms;
+}
+.social-link:nth-child(3) {
+  animation-delay: 540ms;
+}
+.social-link:nth-child(4) {
+  animation-delay: 650ms;
+}
+.social-link:nth-child(5) {
+  animation-delay: 760ms;
+}
+.social-link:nth-child(6) {
+  animation-delay: 870ms;
+}
+.social-link:nth-child(7) {
+  animation-delay: 980ms;
+}
+.social-link:nth-child(8) {
+  animation-delay: 1090ms;
+}
 
 .social-link-icon-wrap {
   position: relative;
@@ -402,7 +472,7 @@ html:not([data-webgl-fallback="true"]) .username-char {
   color: var(--pill-hover-fg);
   transform: translateY(-4px) scale(1.03);
   box-shadow:
-    inset 0 2px 4px #FFFFFF,
+    inset 0 2px 4px #ffffff,
     0 12px 26px rgba(130, 232, 198, 0.26),
     0 6px 14px rgba(4, 7, 15, 0.35);
 }
@@ -424,7 +494,7 @@ html:not([data-webgl-fallback="true"]) .username-char {
 }
 
 .social-link:focus-visible {
-  outline: 2px solid #9EE9CF;
+  outline: 2px solid #9ee9cf;
   outline-offset: 3px;
 }
 
@@ -461,13 +531,17 @@ html:not([data-webgl-fallback="true"]) .username-char {
   height: 38px;
   transform-origin: 6.1px 4.75px;
   filter: drop-shadow(0 2px 6px rgba(4, 7, 15, 0.55));
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms ease;
 }
 
 .cursor-pointer-body {
   fill: rgba(240, 248, 255, 0.28);
   stroke: rgba(255, 255, 255, 0.88);
-  transition: fill 180ms ease, stroke 180ms ease;
+  transition:
+    fill 180ms ease,
+    stroke 180ms ease;
 }
 
 .cursor-pointer-core {
@@ -482,11 +556,11 @@ html:not([data-webgl-fallback="true"]) .username-char {
 
 .custom-cursor.is-hover .cursor-pointer-body {
   fill: rgba(168, 243, 216, 0.34);
-  stroke: #FFFFFF;
+  stroke: #ffffff;
 }
 
 .custom-cursor.is-pressed .cursor-svg {
-  transform: scale(0.90);
+  transform: scale(0.9);
 }
 
 @media (max-width: 640px) {
@@ -578,6 +652,11 @@ html:not([data-webgl-fallback="true"]) .username-char {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .eye-canvas {
+    opacity: 1;
+    transition: none;
   }
 
   .username,

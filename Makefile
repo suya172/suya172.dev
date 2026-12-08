@@ -1,21 +1,23 @@
 .PHONY: all build check test serve dev clean
 
-all: check test build
+all: check
 
 build:
-	bash scripts/build.sh
+	npm run build
 
 check:
-	cargo fmt --check
-	cargo clippy --target wasm32-unknown-unknown -- -D warnings
+	npm run check
 
 test:
-	cargo test
+	npm run typecheck
+	npm run lint
+	npm run test:unit
 
 serve:
-	python3 -m http.server 8080 --directory dist
+	npm run preview -- --host 127.0.0.1 --port 8080
 
-dev: all serve
+dev:
+	npm run dev
 
 clean:
-	rm -rf target pkg dist
+	rm -rf dist node_modules/.vite

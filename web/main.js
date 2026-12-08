@@ -1,9 +1,13 @@
-import init, { start_app } from "./pkg/suya172_eye.js";
+import init, { start_app, trigger_shake } from "./pkg/suya172_eye.js";
 
 const REACTION_IDS = {
   sparkle: "1",
   lockon: "2",
   star: "3",
+  heart: "4",
+  spiral: "5",
+  music: "6",
+  question: "7",
 };
 
 const FALLBACK_CONFIG = {
@@ -116,23 +120,23 @@ function renderSocialLinks(links) {
   document.documentElement.dataset.linkDensity = computeLinkDensity(count);
   nav.dataset.count = String(count);
 
-  const staggerStep = count <= 3 ? 80 : Math.min(80, Math.floor(320 / Math.max(count, 1)));
   const frag = document.createDocumentFragment();
 
   validLinks.forEach((item, index) => {
+    const labelText = String(item.label || item.id || "Link");
+
     const a = document.createElement("a");
     a.className = "social-link";
     a.href = item.url.trim();
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.draggable = false;
-    a.setAttribute("aria-label", String(item.label || item.id || "Link"));
-    a.dataset.hoverId = REACTION_IDS[item.reaction] || String((index % 3) + 1);
-    a.style.animationDelay = `${150 + index * staggerStep}ms`;
-    a.style.setProperty("--float-delay", `${650 + index * 240}ms`);
+    a.setAttribute("aria-label", labelText);
+    a.dataset.hoverId = REACTION_IDS[item.reaction] || String((index % 7) + 1);
 
-    const inner = document.createElement("span");
-    inner.className = "social-link-inner";
+    const iconWrap = document.createElement("span");
+    iconWrap.className = "social-link-icon-wrap";
+    iconWrap.setAttribute("aria-hidden", "true");
 
     const img = document.createElement("img");
     img.className = "social-icon";
@@ -142,8 +146,13 @@ function renderSocialLinks(links) {
     img.setAttribute("aria-hidden", "true");
     img.decoding = "async";
 
-    inner.appendChild(img);
-    a.appendChild(inner);
+    const label = document.createElement("span");
+    label.className = "social-link-label";
+    label.textContent = labelText;
+
+    iconWrap.appendChild(img);
+    a.appendChild(iconWrap);
+    a.appendChild(label);
     frag.appendChild(a);
   });
 
@@ -183,10 +192,17 @@ async function buildTitleTexture(username) {
   ctx.fillText(username, width * 0.5, height * 0.52);
 
   const img = ctx.getImageData(0, 0, width, height);
+  const chars = Array.from(username);
+  const textXMin = Math.max(0, (width * 0.5 - metrics.width * 0.5) / width);
+  const textXMax = Math.min(1, (width * 0.5 + metrics.width * 0.5) / width);
+
   return {
     rgba: new Uint8Array(img.data.buffer),
     width,
     height,
+    charCount: Math.max(1, chars.length),
+    textXMin,
+    textXMax,
   };
 }
 
@@ -212,8 +228,18 @@ function setupCustomCursor() {
   let lastSpawnY = -9999;
   let isHoveringLink = false;
 
-  const NORMAL_COLORS = ["#68D3B0", "#FFCE5C", "#7DD3FC", "#F48C72", "#FFFFFF"];
-  const HOVER_COLORS = ["#FFCE5C", "#68D3B0", "#FFCE5C", "#FFFFFF", "#68D3B0"];
+  const NORMAL_COLORS = [
+    "rgba(240, 248, 255, 0.85)",
+    "rgba(168, 243, 216, 0.78)",
+    "rgba(165, 220, 255, 0.78)",
+    "rgba(255, 232, 165, 0.72)",
+  ];
+  const HOVER_COLORS = [
+    "rgba(255, 255, 255, 0.92)",
+    "rgba(168, 243, 216, 0.88)",
+    "rgba(165, 220, 255, 0.88)",
+    "rgba(216, 180, 254, 0.82)",
+  ];
 
   function syncTrailSize() {
     if (!trailCanvas || !trailCtx) return;
@@ -291,10 +317,7 @@ function setupCustomCursor() {
       ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2);
     }
 
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = "#14181A";
-    ctx.stroke();
+    ctx.globalAlpha = Math.max(0, Math.min(1, scale * 0.85));
     ctx.fillStyle = p.color;
     ctx.fill();
     ctx.restore();
@@ -352,11 +375,11 @@ function setupCustomCursor() {
       const count = dist > 48 ? 2 : 1;
       for (let i = 0; i < count; i++) {
         spawnParticle(
-          ev.clientX + 12 + (Math.random() - 0.5) * 12,
-          ev.clientY + 14 + (Math.random() - 0.5) * 12,
+          ev.clientX + 16 + (Math.random() - 0.5) * 12,
+          ev.clientY + 18 + (Math.random() - 0.5) * 12,
           (Math.random() - 0.5) * 55,
           (Math.random() - 0.5) * 55,
-          isHoveringLink ? 8.5 : 7
+          isHoveringLink ? 7.2 : 5.6
         );
       }
     }
@@ -373,7 +396,7 @@ function setupCustomCursor() {
           ev.clientY,
           Math.cos(ang) * spd,
           Math.sin(ang) * spd,
-          8.5
+          6.5
         );
       }
     }
@@ -399,11 +422,121 @@ function setupCustomCursor() {
   });
 }
 
+/**
+ * モバイル端末のシェイク動作を DeviceMotion API で検知し、瞳孔の減衰振動を駆動する。
+ * iOS Safari の requestPermission() 要件および PC/非対応ブラウザでの安全フォールバックに対応する。
+ */
+function setupShakeDetection() {
+  const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (isReduced || typeof window.DeviceMotionEvent === "undefined") {
+    return;
+  }
+
+  let listenerAttached = false;
+  let permissionRequested = false;
+  let lastTriggerMs = 0;
+  let gravityInitialized = false;
+  const gravity = { x: 0, y: 0, z: 0 };
+
+  function onDeviceMotion(ev) {
+    let ax = 0;
+    let ay = 0;
+    let az = 0;
+
+    const acc = ev.acceleration;
+    if (
+      acc &&
+      Number.isFinite(acc.x) &&
+      Number.isFinite(acc.y) &&
+      Number.isFinite(acc.z)
+    ) {
+      ax = acc.x;
+      ay = acc.y;
+      az = acc.z;
+    } else {
+      const inc = ev.accelerationIncludingGravity;
+      if (
+        !inc ||
+        !Number.isFinite(inc.x) ||
+        !Number.isFinite(inc.y) ||
+        !Number.isFinite(inc.z)
+      ) {
+        return;
+      }
+      // 重力成分をローパスフィルタで推定・除去して線形加速度を求める
+      if (!gravityInitialized) {
+        gravity.x = inc.x;
+        gravity.y = inc.y;
+        gravity.z = inc.z;
+        gravityInitialized = true;
+        return;
+      }
+      const alpha = 0.8;
+      gravity.x = alpha * gravity.x + (1 - alpha) * inc.x;
+      gravity.y = alpha * gravity.y + (1 - alpha) * inc.y;
+      gravity.z = alpha * gravity.z + (1 - alpha) * inc.z;
+      ax = inc.x - gravity.x;
+      ay = inc.y - gravity.y;
+      az = inc.z - gravity.z;
+    }
+
+    const mag = Math.hypot(ax, ay, az);
+    const THRESHOLD = 4.5;
+    if (mag <= THRESHOLD) return;
+
+    const now = performance.now();
+    if (now - lastTriggerMs < 65) return;
+    lastTriggerMs = now;
+
+    const intensity = Math.min((mag - THRESHOLD) / 18.0, 1.0);
+    const dirLen = Math.hypot(ax, ay);
+    const dirX = dirLen > 1e-3 ? ax / dirLen : 1.0;
+    const dirY = dirLen > 1e-3 ? -ay / dirLen : 0.0;
+    trigger_shake(intensity, dirX, dirY);
+  }
+
+  function attachListener() {
+    if (listenerAttached) return;
+    listenerAttached = true;
+    window.addEventListener("devicemotion", onDeviceMotion, { passive: true });
+  }
+
+  if (typeof window.DeviceMotionEvent.requestPermission === "function") {
+    const requestOnGesture = async () => {
+      if (permissionRequested) return;
+      permissionRequested = true;
+      window.removeEventListener("pointerdown", requestOnGesture);
+      window.removeEventListener("touchend", requestOnGesture);
+      try {
+        const res = await window.DeviceMotionEvent.requestPermission();
+        if (res === "granted") {
+          attachListener();
+        }
+      } catch {
+        // 権限拒否または非対応環境ではエラーを出さず静かにフォールバック
+      }
+    };
+    window.addEventListener("pointerdown", requestOnGesture, { passive: true });
+    window.addEventListener("touchend", requestOnGesture, { passive: true });
+  } else {
+    attachListener();
+  }
+}
+
 async function bootstrap() {
   const config = await loadSiteConfig();
   const titleEl = document.querySelector(".username");
   if (titleEl) {
-    titleEl.textContent = config.username;
+    titleEl.setAttribute("aria-label", config.username);
+    const titleFrag = document.createDocumentFragment();
+    for (const ch of Array.from(config.username)) {
+      const span = document.createElement("span");
+      span.className = "username-char";
+      span.setAttribute("aria-hidden", "true");
+      span.textContent = ch;
+      titleFrag.appendChild(span);
+    }
+    titleEl.replaceChildren(titleFrag);
   }
 
   // リンク要素を DOM に生成したあとでカーソル・WASM イベントをバインドする
@@ -418,7 +551,16 @@ async function bootstrap() {
 
   try {
     const [, titleTex] = await Promise.all([init(), buildTitleTexture(config.username)]);
-    start_app("eye-canvas", titleTex.rgba, titleTex.width, titleTex.height);
+    start_app(
+      "eye-canvas",
+      titleTex.rgba,
+      titleTex.width,
+      titleTex.height,
+      titleTex.charCount,
+      titleTex.textXMin,
+      titleTex.textXMax
+    );
+    setupShakeDetection();
   } catch (err) {
     console.error("WebGL2/WASM の初期化に失敗したためフォールバック表示へ切り替えます:", err);
     enableFallback();

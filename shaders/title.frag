@@ -5,6 +5,8 @@ in vec2 v_uv;
 
 uniform sampler2D u_tex;
 uniform vec2 u_tex_size;
+uniform float u_char_count;
+uniform vec2 u_text_x;
 uniform float u_time;
 uniform float u_stepped_time;
 uniform float u_title_progress;
@@ -19,8 +21,8 @@ float hash11(float p) {
     return fract((x + x) * x);
 }
 
-float sampleAlpha(vec2 uv) {
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+float sampleCharAlpha(vec2 uv, float minX, float maxX) {
+    if (uv.x < minX || uv.x > maxX || uv.y < 0.0 || uv.y > 1.0) {
         return 0.0;
     }
     return texture(u_tex, uv).a;
@@ -33,9 +35,39 @@ void main() {
         return;
     }
 
-    // 上からのスライド出現（0ms..500ms）
     vec2 uv = v_uv;
-    uv.y -= (1.0 - tp) * 0.22;
+    float minX = 0.0;
+    float maxX = 1.0;
+    float charAlpha = 1.0;
+
+    // 登場中（tp < 0.999）は等幅スロットごとに左から右へ 1 文字ずつ弾みながら登場
+    if (tp < 0.999) {
+        float nChars = max(u_char_count, 1.0);
+        float xMin = u_text_x.x;
+        float xMax = max(u_text_x.y, xMin + 0.001);
+        float normX = (v_uv.x - xMin) / (xMax - xMin);
+        float charIdx = floor(clamp(normX, 0.0, 0.9999) * nChars);
+        float cellW = (xMax - xMin) / nChars;
+
+        minX = (charIdx < 0.5) ? 0.0 : (xMin + charIdx * cellW);
+        maxX = (charIdx >= nChars - 1.5) ? 1.0 : (xMin + (charIdx + 1.0) * cellW);
+
+        float staggerSpan = 0.56;
+        float charDur = 0.44;
+        float startT = (nChars > 1.0) ? (charIdx / (nChars - 1.0)) * staggerSpan : 0.0;
+        float localT = clamp((tp - startT) / charDur, 0.0, 1.0);
+        if (localT <= 0.001) {
+            fragColor = vec4(0.0);
+            return;
+        }
+
+        float inv = 1.0 - localT;
+        float eased = 1.0 - inv * inv * inv;
+        float popY = (1.0 - eased) * 0.24 - sin(localT * 3.14159) * 0.03 * (1.0 - localT);
+        // title.vert は v_uv.y = 1.0 - v_uv.y で上下反転しているため、上から降りるには +popY
+        uv.y += popY;
+        charAlpha = smoothstep(0.0, 0.45, localT);
+    }
 
     vec2 px = 1.0 / max(u_tex_size, vec2(1.0));
 
@@ -46,7 +78,7 @@ void main() {
     float glitchShift = (burst > 0.5 && rowRnd > 0.84) ? (rowRnd - 0.92) * 0.08 : 0.0;
     vec2 gUv = uv + vec2(glitchShift, 0.0);
 
-    float aCore = sampleAlpha(gUv);
+    float aCore = sampleCharAlpha(gUv, minX, maxX);
 
     // 立体アウトライン（8方向サンプリングで均一な太さの主線を生成）
     float rad = 2.6;
@@ -54,12 +86,12 @@ void main() {
     for (int i = 0; i < 8; i++) {
         float ang = float(i) * 0.78539816;
         vec2 off = vec2(cos(ang), sin(ang)) * px * rad;
-        aOut = max(aOut, sampleAlpha(gUv + off));
+        aOut = max(aOut, sampleCharAlpha(gUv + off, minX, maxX));
     }
 
     // 右下への 2 段押し出しシャドウ（ミント影 -> 暗色影）
-    float aShadMint = sampleAlpha(gUv - px * vec2(4.5, 4.5));
-    float aShadDark = sampleAlpha(gUv - px * vec2(7.5, 7.5));
+    float aShadMint = sampleCharAlpha(gUv - px * vec2(4.5, 4.5), minX, maxX);
+    float aShadDark = sampleCharAlpha(gUv - px * vec2(7.5, 7.5), minX, maxX);
 
     // 文字内部のカーソル連動・4 階調オーロラシマー
     float diag = gUv.x * 1.65 - gUv.y * 0.45 + u_cursor_ndc.x * 0.35 + u_time * 0.28;
@@ -88,8 +120,8 @@ void main() {
 
     // マイクログリッチ時のミント／イエロー色収差エッジ
     if (abs(glitchShift) > 0.0001) {
-        float aL = sampleAlpha(gUv + vec2(px.x * 4.0, 0.0));
-        float aR = sampleAlpha(gUv - vec2(px.x * 4.0, 0.0));
+        float aL = sampleCharAlpha(gUv + vec2(px.x * 4.0, 0.0), minX, maxX);
+        float aR = sampleCharAlpha(gUv - vec2(px.x * 4.0, 0.0), minX, maxX);
         fillCol = mix(fillCol, colMint,   clamp(aL - aCore, 0.0, 1.0));
         fillCol = mix(fillCol, colYellow, clamp(aR - aCore, 0.0, 1.0));
     }
@@ -117,6 +149,6 @@ void main() {
     outCol = mix(outCol, fillCol, aCore);
     outAlpha = max(outAlpha, aCore);
 
-    float finalAlpha = outAlpha * tp;
+    float finalAlpha = outAlpha * charAlpha;
     fragColor = vec4(outCol * finalAlpha, finalAlpha);
 }

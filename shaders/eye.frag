@@ -12,6 +12,10 @@ uniform float u_hover_progress;
 uniform float u_blink;
 uniform float u_drowsy;
 uniform float u_drowsy_lid;
+uniform float u_sleep;
+uniform float u_happy;
+uniform vec2 u_pupil_shake;
+uniform float u_shake_energy;
 
 out vec4 fragColor;
 
@@ -157,11 +161,60 @@ float sdStar5(vec2 p, float r, float rf) {
     return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
 }
 
+// 2D ハート SDF（なで喜びパーティクル用）
+float sdHeart2D(vec2 p, float s) {
+    p /= max(s, 1e-4);
+    p.x = abs(p.x);
+    p.y += 0.55;
+    float d;
+    if (p.y + p.x > 1.0) {
+        d = length(p - vec2(0.25, 0.75)) - 0.35355;
+    } else {
+        float t = 0.5 * max(p.x + p.y, 0.0);
+        d = sqrt(min(dot(p - vec2(0.0, 1.0), p - vec2(0.0, 1.0)),
+                     dot(p - vec2(t, t), p - vec2(t, t)))) * sign(p.x - p.y);
+    }
+    return d * s;
+}
+
 // 2D 回転
 vec2 rot2(vec2 p, float a) {
     float c = cos(a);
     float s = sin(a);
     return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+
+// 2D リング SDF（渦巻きパーティクル用）
+float sdRing2D(vec2 p, float r, float halfW) {
+    return abs(length(p) - r) - halfW;
+}
+
+// 2D 8分音符 SDF（music リアクション用：上方向が +Y）
+float sdNote8th(vec2 p, float s) {
+    p /= max(s, 1e-4);
+    // 傾いた音符玉
+    vec2 headP = rot2(p - vec2(-0.18, -0.45), -0.35);
+    float dHead = (length(headP / vec2(0.42, 0.30)) - 1.0) * 0.30;
+    // 右側の縦棒
+    float dStem = sdCapsule2D(p, vec2(0.16, -0.42), vec2(0.16, 0.72), 0.11);
+    // 右上カーブ旗
+    float dFlag1 = sdCapsule2D(p, vec2(0.16, 0.72), vec2(0.58, 0.40), 0.11);
+    float dFlag2 = sdCapsule2D(p, vec2(0.58, 0.40), vec2(0.48, 0.08), 0.09);
+    return min(min(dHead, dStem), min(dFlag1, dFlag2)) * s;
+}
+
+// 2D はてなマーク SDF（question リアクション用：上方向が +Y）
+float sdQuestionMark(vec2 p, float s) {
+    p /= max(s, 1e-4);
+    float r = 0.13;
+    float dArc1 = sdCapsule2D(p, vec2(-0.34, 0.42), vec2(-0.16, 0.74), r);
+    float dArc2 = sdCapsule2D(p, vec2(-0.16, 0.74), vec2(0.22, 0.74), r);
+    float dArc3 = sdCapsule2D(p, vec2(0.22, 0.74), vec2(0.36, 0.44), r);
+    float dArc4 = sdCapsule2D(p, vec2(0.36, 0.44), vec2(0.02, 0.14), r);
+    float dStem = sdCapsule2D(p, vec2(0.02, 0.14), vec2(0.02, -0.18), r);
+    float dDot = length(p - vec2(0.02, -0.58)) - 0.16;
+    float dHook = min(min(min(dArc1, dArc2), min(dArc3, dArc4)), dStem);
+    return min(dHook, dDot) * s;
 }
 
 // 解析的レイ-球交差判定
@@ -183,8 +236,8 @@ float aaStep(float d) {
     return smoothstep(w, -w, d);
 }
 
-// ガラス越しにわずかに焦点が奥まった柔らかいアンチエイリアス
-const float GLASS_DEFOCUS = 2.2;
+// ガラス越しに自然な奥行きを作る控えめなアンチエイリアス
+const float GLASS_DEFOCUS = 1.25;
 float aaStepSoft(float d, float k) {
     float w = max(fwidth(d), 0.0015) * k;
     return smoothstep(w, -w, d);
@@ -221,8 +274,9 @@ vec4 evalExpressionParticles(vec2 uv, float topRest) {
     vec3 colCoral  = vec3(0.957, 0.549, 0.447); // #F48C72
 
     // 1. うとうと状態（右上へぷかぷか浮かぶ「Z」×3 + 眠りバブル×2）
+    float sl = clamp(u_sleep, 0.0, 1.0);
     if (u_drowsy > 0.02) {
-        float dr = clamp(u_drowsy, 0.0, 1.0);
+        float dr = clamp(u_drowsy, 0.0, 1.0) * (1.0 - sl * 0.75);
         for (int i = 0; i < 3; i++) {
             float fi = float(i);
             float phase = fract(u_time * 0.36 + fi * 0.333);
@@ -251,6 +305,38 @@ vec4 evalExpressionParticles(vec2 uv, float topRest) {
             float dBub = length(uv - bPos) - bRad;
             blendToonParticle(outCol, outAlpha, dBub, outW * 0.9, colMintLt, fade * 0.92);
         }
+    }
+
+    // 1.5 本格熟睡状態（ゆったり大きく昇る「Z」×4 + 寝息同期のつややか眠りバブル）
+    if (sl > 0.02) {
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float phase = fract(u_time * 0.25 + fi * 0.25);
+            float fade = smoothstep(0.0, 0.18, phase) * smoothstep(1.0, 0.68, phase) * sl;
+            vec2 pos = vec2(
+                0.28 + phase * 0.34 + sin(phase * 6.283 + fi * 1.4) * 0.042,
+                topRest + 0.12 + phase * 0.46
+            );
+            float size = mix(0.032, 0.064, phase);
+            float ang = sin(phase * 3.8 + fi) * 0.22 - 0.14;
+            float dZ = sdLetterZ(rot2(uv - pos, ang), size);
+            vec3 zCol = (i % 3 == 0) ? colWhite : ((i % 3 == 1) ? colMintLt : colYellow);
+            blendToonParticle(outCol, outAlpha, dZ, outW * 1.05, zCol, fade);
+        }
+
+        // 寝息と同期して膨らみ縮む鼻ちょうちん風眠りバブル
+        float breath = 0.5 + 0.5 * sin(u_time * 1.85 - 0.6);
+        vec2 bubCenter = vec2(0.18, topRest + 0.02 + breath * 0.03);
+        float bubRad = mix(0.030, 0.062, breath) * sl;
+        float dBub = length(uv - bubCenter) - bubRad;
+        vec3 bubCol = mix(colMintLt, colWhite, 0.45);
+        blendToonParticle(outCol, outAlpha, dBub, outW * 0.78, bubCol, sl * 0.88);
+        // バブル左上のつややかな白い丸ハイライト光点
+        vec2 hlPos = bubCenter + vec2(-0.34, 0.34) * bubRad;
+        float dBubHl = length(uv - hlPos) - bubRad * 0.24;
+        float mBubHl = aaStep(dBubHl) * sl * 0.92;
+        outCol = mix(outCol, colWhite, mBubHl);
+        outAlpha = max(outAlpha, mBubHl);
     }
 
     // 2. ホバー表情別パーティクル（15fps コマ落とし駆動）
@@ -321,6 +407,135 @@ vec4 evalExpressionParticles(vec2 uv, float topRest) {
                 float dDot = length(uv - pos) - 0.016;
                 blendToonParticle(outCol, outAlpha, dDot, outW * 0.85, colMintLt, fade);
             }
+        } else if (u_hover_target == 4) {
+            // heart: ふわっと舞うハート × 5 + ポップドット × 2
+            vec3 colPink = vec3(1.000, 0.545, 0.655); // #FF8BA7
+            for (int i = 0; i < 5; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 0.78 + fi * 0.20);
+                float fade = smoothstep(0.0, 0.16, phase) * smoothstep(1.0, 0.66, phase) * hp;
+                float spread = (fi - 2.0) * 0.18;
+                vec2 pos = vec2(
+                    spread + sin(phase * 5.0 + fi * 1.3) * 0.04,
+                    topRest + 0.09 + phase * 0.34 - abs(spread) * 0.08
+                );
+                float hSize = mix(0.028, 0.046, sin(phase * 3.14159));
+                float ang = sin(phase * 4.2 + fi) * 0.20;
+                float dH = sdHeart2D(rot2(uv - pos, ang), hSize);
+                vec3 c = (i % 2 == 0) ? colPink : ((i == 1) ? colYellow : colMintLt);
+                blendToonParticle(outCol, outAlpha, dH, outW * 0.9, c, fade);
+            }
+            for (int i = 0; i < 2; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 1.0 + fi * 0.5 + 0.1);
+                float fade = smoothstep(0.0, 0.2, phase) * smoothstep(1.0, 0.7, phase) * hp;
+                vec2 pos = vec2((i == 0 ? -0.18 : 0.18), topRest + 0.07 + phase * 0.22);
+                float dDot = length(uv - pos) - 0.015;
+                blendToonParticle(outCol, outAlpha, dDot, outW * 0.85, colWhite, fade);
+            }
+        } else if (u_hover_target == 5) {
+            // spiral: 頭上を公転する 5 芒星 × 3 + 広がる渦リング × 3
+            for (int i = 0; i < 3; i++) {
+                float fi = float(i);
+                float ang = u_stepped_time * 2.6 + fi * 2.094395;
+                vec2 pos = vec2(cos(ang) * 0.28, topRest + 0.22 + sin(ang) * 0.08);
+                float r = 0.030 + 0.008 * sin(u_stepped_time * 6.0 + fi);
+                float dSt = sdStar5(rot2(uv - pos, ang * 1.5), r, 0.45);
+                vec3 c = (i == 0) ? colYellow : ((i == 1) ? colCyan : colWhite);
+                blendToonParticle(outCol, outAlpha, dSt, outW * 0.9, c, hp * 0.95);
+            }
+            for (int i = 0; i < 3; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 0.90 + fi * 0.333);
+                float fade = smoothstep(0.0, 0.15, phase) * smoothstep(1.0, 0.6, phase) * hp;
+                vec2 pos = vec2((fi - 1.0) * 0.16, topRest + 0.14 + phase * 0.24);
+                float r = mix(0.020, 0.046, phase);
+                float dRing = sdRing2D(uv - pos, r, 0.007);
+                vec3 c = (i % 2 == 0) ? colMintLt : colCyan;
+                blendToonParticle(outCol, outAlpha, dRing, outW * 0.75, c, fade * 0.9);
+            }
+        } else if (u_hover_target == 6) {
+            // music: 揺れながら浮かび上がる 8 分音符 × 4 + ポップドット × 2
+            for (int i = 0; i < 4; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 0.85 + fi * 0.25);
+                float fade = smoothstep(0.0, 0.16, phase) * smoothstep(1.0, 0.65, phase) * hp;
+                float spread = (fi - 1.5) * 0.21;
+                vec2 pos = vec2(
+                    spread + sin(phase * 6.283 + fi * 1.2) * 0.045,
+                    topRest + 0.10 + phase * 0.34 - abs(spread) * 0.08
+                );
+                float nSize = mix(0.030, 0.048, sin(phase * 3.14159));
+                float ang = sin(phase * 5.0 + fi) * 0.18;
+                float dNote = sdNote8th(rot2(uv - pos, ang), nSize);
+                vec3 c = (i == 0) ? colYellow : ((i == 1) ? colMint : ((i == 2) ? colCyan : colCoral));
+                blendToonParticle(outCol, outAlpha, dNote, outW * 0.9, c, fade);
+            }
+            for (int i = 0; i < 2; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 1.1 + fi * 0.5 + 0.2);
+                float fade = smoothstep(0.0, 0.2, phase) * smoothstep(1.0, 0.7, phase) * hp;
+                vec2 pos = vec2((i == 0 ? -0.15 : 0.15), topRest + 0.06 + phase * 0.22);
+                float dDot = length(uv - pos) - 0.015;
+                blendToonParticle(outCol, outAlpha, dDot, outW * 0.85, colYellow, fade);
+            }
+        } else if (u_hover_target == 7) {
+            // question: 少し傾いてぽよんと浮かぶ「？」マーク × 3 + ポップドット × 2
+            for (int i = 0; i < 3; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 0.78 + fi * 0.333);
+                float fade = smoothstep(0.0, 0.18, phase) * smoothstep(1.0, 0.65, phase) * hp;
+                float spread = (fi - 1.0) * 0.23;
+                vec2 pos = vec2(
+                    spread + sin(phase * 4.2 + fi) * 0.03,
+                    topRest + 0.12 + phase * 0.30 - abs(spread) * 0.06
+                );
+                float qSize = mix(0.032, 0.050, sin(phase * 3.14159));
+                float ang = (fi - 1.0) * 0.20 + sin(phase * 4.0 + fi) * 0.12;
+                float dQ = sdQuestionMark(rot2(uv - pos, ang), qSize);
+                vec3 c = (i == 0) ? colYellow : ((i == 1) ? colWhite : colCyan);
+                blendToonParticle(outCol, outAlpha, dQ, outW * 0.92, c, fade);
+            }
+            for (int i = 0; i < 2; i++) {
+                float fi = float(i);
+                float phase = fract(u_stepped_time * 1.0 + fi * 0.5 + 0.15);
+                float fade = smoothstep(0.0, 0.2, phase) * smoothstep(1.0, 0.7, phase) * hp;
+                vec2 pos = vec2((i == 0 ? -0.16 : 0.16), topRest + 0.08 + phase * 0.20);
+                float dDot = length(uv - pos) - 0.014;
+                blendToonParticle(outCol, outAlpha, dDot, outW * 0.85, colMintLt, fade);
+            }
+        }
+    }
+
+    // 3. なで喜び状態（ふわっと舞い上がるセルルック・ハート×4＋キラキラ×3）
+    if (u_happy > 0.02) {
+        float hpy = clamp(u_happy, 0.0, 1.0);
+        vec3 colPink = vec3(1.000, 0.545, 0.655); // #FF8BA7
+
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float phase = fract(u_time * 0.72 + fi * 0.25);
+            float fade = smoothstep(0.0, 0.16, phase) * smoothstep(1.0, 0.65, phase) * hpy;
+            float spread = (fi - 1.5) * 0.22;
+            vec2 pos = vec2(
+                spread + sin(phase * 5.2 + fi * 1.4) * 0.045,
+                topRest + 0.08 + phase * 0.36 - abs(spread) * 0.08
+            );
+            float hSize = mix(0.028, 0.046, sin(phase * 3.14159));
+            float ang = sin(phase * 4.5 + fi) * 0.18;
+            float dHeart = sdHeart2D(rot2(uv - pos, ang), hSize);
+            vec3 hCol = (i == 1) ? colYellow : ((i == 3) ? colMintLt : colPink);
+            blendToonParticle(outCol, outAlpha, dHeart, outW * 0.9, hCol, fade);
+        }
+
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float phase = fract(u_time * 1.05 + fi * 0.333 + 0.15);
+            float fade = smoothstep(0.0, 0.18, phase) * smoothstep(1.0, 0.68, phase) * hpy;
+            vec2 pos = vec2((fi - 1.0) * 0.26, topRest + 0.12 + phase * 0.30);
+            float r = mix(0.018, 0.032, sin(phase * 3.14159));
+            float dSp = sdCrossSparkle(uv - pos, r, r * 0.34);
+            blendToonParticle(outCol, outAlpha, dSp, outW * 0.8, colWhite, fade * 0.92);
         }
     }
 
@@ -354,7 +569,7 @@ vec3 evalBehindGlass(
         float bOut = dot(oc, rd);
         float cOut = dot(oc, oc) - R_out * R_out;
         float discOut = max(bOut * bOut - cOut, 0.0);
-        float outerAlpha = clamp(sqrt(discOut) * minRes * 0.16, 0.0, 1.0);
+        float outerAlpha = clamp(sqrt(discOut) * minRes * 0.32, 0.0, 1.0);
         eyeMask = outerAlpha;
 
         vec3 colOutline = vec3(0.078, 0.094, 0.102); // #14181A
@@ -415,24 +630,61 @@ vec3 evalBehindGlass(
                 float mSclera = aaStepSoft(dSclera, GLASS_DEFOCUS);
 
                 float hp = clamp(u_hover_progress, 0.0, 1.0);
-                float isGitHub  = (u_hover_target == 1) ? hp : 0.0;
-                float isX       = (u_hover_target == 2) ? hp : 0.0;
-                float isMisskey = (u_hover_target == 3) ? hp : 0.0;
+                float isGitHub   = (u_hover_target == 1) ? hp : 0.0;
+                float isX        = (u_hover_target == 2) ? hp : 0.0;
+                float isMisskey  = (u_hover_target == 3) ? hp : 0.0;
+                float isHeart    = (u_hover_target == 4) ? hp : 0.0;
+                float isSpiral   = (u_hover_target == 5) ? hp : 0.0;
+                float isMusic    = (u_hover_target == 6) ? hp : 0.0;
+                float isQuestion = (u_hover_target == 7) ? hp : 0.0;
+
+                float b = clamp(u_blink, 0.0, 1.0);
+                float dl = clamp(u_drowsy_lid, 0.0, 1.0);
+                float sl = clamp(u_sleep, 0.0, 1.0);
+                float happy = clamp(u_happy, 0.0, 1.0);
+                float lidStrength = max(max(max(b, max(dl, sl)), happy), max(isMusic * 0.5, isQuestion * 0.5));
+
+                // うとうと・本格熟睡（完全閉眼）・なで喜び・音楽/疑問ホバー・瞬きのまぶた位置を統合
+                float drowsyTop = mix(mix(0.56, -0.05, dl), -0.14, sl);
+                float drowsyBot = mix(mix(-0.56, -0.21, dl), -0.14, sl);
+                float baseTop = min(min(drowsyTop, mix(0.56, 0.17, happy)), mix(0.56, 0.28, isQuestion));
+                float baseBot = max(max(drowsyBot, mix(-0.56, -0.02, happy)), mix(-0.56, -0.22, isMusic));
+                float closeCenterY = mix(0.0, -0.14, max(dl, sl));
+                float topY = mix(baseTop, closeCenterY, b);
+                float botY = mix(baseBot, closeCenterY, b);
+
+                float openSpan = max(topY - botY, 0.0);
+                float closeFactor = clamp(1.0 - openSpan / 1.12, 0.0, 1.0);
+                float lidCenterY = 0.5 * (topY + botY);
+
+                // モバイルシェイク連動の瞳孔ぷるぷる振動オフセット（瞳孔・虹彩は縮めず等倍を維持）
+                float se = clamp(u_shake_energy, 0.0, 1.0);
+                vec2 highFreqJiggle = vec2(
+                    sin(u_time * 46.0) * 0.022 + cos(u_time * 31.0) * 0.010,
+                    cos(u_time * 52.0) * 0.018 + sin(u_time * 37.0) * 0.008
+                ) * se;
+                vec2 springOffset = u_pupil_shake * 0.065;
+                vec2 irisP = eyeP - (springOffset * 0.45 + highFreqJiggle * 0.40);
+                vec2 pupilP = eyeP - (springOffset + highFreqJiggle);
+                float wobble = sin(u_time * 42.0) * 0.14 * se;
 
                 float xPulse = 1.0 + isX * 0.065 * sin(u_stepped_time * 16.0);
+                float musicBounce = isMusic * 0.055 * sin(u_stepped_time * 10.0);
 
                 float irisHalfH = 0.095 * xPulse;
                 float irisRadius = 0.132 * xPulse;
-                float dIris = sdCapsule2D(eyeP, vec2(0.0, -irisHalfH), vec2(0.0, irisHalfH), irisRadius);
+                float dIris = sdCapsule2D(irisP, vec2(0.0, -irisHalfH), vec2(0.0, irisHalfH), irisRadius);
                 float mIris = aaStepSoft(dIris, GLASS_DEFOCUS);
 
-                float pupilHalfH = 0.050 + isGitHub * 0.016 + isMisskey * 0.010;
-                float pupilRadius = 0.044 - isGitHub * 0.024 + isMisskey * 0.016;
-                float dPupil = sdCapsule2D(eyeP, vec2(0.0, -pupilHalfH), vec2(0.0, pupilHalfH), pupilRadius);
+                float shakeShrink = 1.0 - 0.14 * se;
+                float pupilHalfH = (0.050 + isGitHub * 0.016 + isMisskey * 0.010 + isHeart * 0.008 - isQuestion * 0.012 + musicBounce) * shakeShrink * (1.0 - wobble);
+                float pupilRadius = (0.044 - isGitHub * 0.024 + isMisskey * 0.016 + isHeart * 0.016 - isQuestion * 0.012 + musicBounce) * shakeShrink * (1.0 + wobble);
+                float dPupil = sdCapsule2D(pupilP, vec2(0.0, -pupilHalfH), vec2(0.0, pupilHalfH), pupilRadius);
                 float mPupil = aaStepSoft(dPupil, GLASS_DEFOCUS);
 
                 vec3 scleraCol = mix(colScleraShadow, colScleraLight, toon1);
                 vec3 irisCol   = mix(colIrisShadow, colIrisLight, toon1);
+                irisCol = mix(irisCol, vec3(1.000, 0.722, 0.541), isHeart * 0.42);
                 vec3 pupilCol  = mix(colPupilShadow, colPupilLight, toon1);
 
                 if (isX > 0.01) {
@@ -442,55 +694,111 @@ vec3 evalBehindGlass(
                     irisCol = mix(irisCol, colIrisRing, mRing);
                 }
 
+                // spiral: 虹彩〜瞳孔内に回転するアニメ調ぐるぐる渦巻き模様
+                if (isSpiral > 0.01) {
+                    float sr = length(pupilP);
+                    float sang = atan(pupilP.y, pupilP.x);
+                    float swirl = sin(sr * 44.0 - sang * 2.0 - u_stepped_time * 11.0);
+                    float mSwirl = smoothstep(0.05, 0.25, swirl) * isSpiral;
+                    irisCol = mix(irisCol, vec3(1.000, 0.965, 0.839), mSwirl * 0.88);
+                    pupilCol = mix(pupilCol, vec3(1.000, 0.808, 0.361), mSwirl * 0.92);
+                }
+
                 vec3 eyeCol = scleraCol;
                 eyeCol = mix(eyeCol, irisCol, mIris);
                 eyeCol = mix(eyeCol, pupilCol, mPupil);
 
+                vec2 hlP = irisP;
                 vec2 hlBasePos = vec2(0.068, 0.095);
                 float mHighlight = 0.0;
 
                 if (isGitHub > 0.5) {
                     float spScale = 1.0 + 0.15 * sin(u_stepped_time * 14.0);
-                    float dSp = sdCrossSparkle(eyeP - hlBasePos, 0.056 * spScale, 0.016 * spScale);
+                    float dSp = sdCrossSparkle(hlP - hlBasePos, 0.056 * spScale, 0.016 * spScale);
                     mHighlight = aaStepSoft(dSp, GLASS_DEFOCUS);
                 } else if (isMisskey > 0.5) {
                     float starTwinkle = 1.0 + 0.12 * sin(u_stepped_time * 12.0);
-                    vec2 starP = rot2(eyeP - hlBasePos, u_stepped_time * 1.4);
+                    vec2 starP = rot2(hlP - hlBasePos, u_stepped_time * 1.4);
                     float dStar = sdStar5(starP, 0.048 * starTwinkle, 0.45);
-                    float dSub = length(eyeP - vec2(-0.065, -0.085)) - (0.020 * (1.0 - 0.12 * sin(u_stepped_time * 12.0)));
+                    float dSub = length(hlP - vec2(-0.065, -0.085)) - (0.020 * (1.0 - 0.12 * sin(u_stepped_time * 12.0)));
                     mHighlight = max(aaStepSoft(dStar, GLASS_DEFOCUS), aaStepSoft(dSub, GLASS_DEFOCUS));
+                } else if (isHeart > 0.5) {
+                    float hPulse = 1.0 + 0.14 * sin(u_stepped_time * 11.0);
+                    float dHeartHl = sdHeart2D(hlP - hlBasePos, 0.048 * hPulse);
+                    float dSubDot = length(hlP - vec2(-0.062, -0.082)) - 0.018;
+                    mHighlight = max(aaStepSoft(dHeartHl, GLASS_DEFOCUS), aaStepSoft(dSubDot, GLASS_DEFOCUS));
+                } else if (isSpiral > 0.5) {
+                    vec2 sp1 = rot2(vec2(0.072, 0.078), u_stepped_time * 3.0);
+                    vec2 sp2 = rot2(vec2(-0.072, -0.078), u_stepped_time * 3.0);
+                    float dS1 = length(hlP - sp1) - 0.026;
+                    float dS2 = length(hlP - sp2) - 0.020;
+                    mHighlight = max(aaStepSoft(dS1, GLASS_DEFOCUS), aaStepSoft(dS2, GLASS_DEFOCUS));
+                } else if (isMusic > 0.5) {
+                    float bounce = 0.014 * sin(u_stepped_time * 10.0);
+                    float dM1 = length(hlP - (hlBasePos + vec2(0.0, bounce))) - 0.032;
+                    float dM2 = length(hlP - vec2(-0.056, -0.078 - bounce)) - 0.022;
+                    mHighlight = max(aaStepSoft(dM1, GLASS_DEFOCUS), aaStepSoft(dM2, GLASS_DEFOCUS));
+                } else if (isQuestion > 0.5) {
+                    float qTwinkle = 1.0 + 0.12 * sin(u_stepped_time * 14.0);
+                    vec2 hpVec = (hlP - hlBasePos) / (vec2(0.026, 0.044) * qTwinkle);
+                    float dQ1 = (length(hpVec) - 1.0) * 0.026;
+                    float dQ2 = length(hlP - vec2(0.068, 0.022)) - 0.012;
+                    mHighlight = max(aaStepSoft(dQ1, GLASS_DEFOCUS), aaStepSoft(dQ2, GLASS_DEFOCUS));
                 } else {
-                    vec2 hpVec = (eyeP - hlBasePos) / vec2(0.035, 0.046);
+                    float happyGlow = 1.0 + 0.18 * happy * sin(u_time * 12.0);
+                    vec2 hpVec = (hlP - hlBasePos) / (vec2(0.035, 0.046) * happyGlow);
                     float dHl = (length(hpVec) - 1.0) * 0.035;
                     mHighlight = aaStepSoft(dHl, GLASS_DEFOCUS);
                 }
 
                 eyeCol = mix(eyeCol, vec3(1.0), mHighlight * mSclera);
 
-                float b = clamp(u_blink, 0.0, 1.0);
-                float dl = clamp(u_drowsy_lid, 0.0, 1.0);
-                if (b > 0.005 || dl > 0.005) {
-                    float topY = mix(0.56, -0.30, dl);
-                    float botY = mix(-0.56, -0.34, dl);
-                    topY = mix(topY, 0.0, b);
-                    botY = mix(botY, 0.0, b);
+                float mOpenEye = mSclera;
+                if (lidStrength > 0.005) {
+                    // 強膜円（r = 0.50）に沿った自然なアーモンド楕円カーブまぶた
+                    float rx = 0.505;
+                    float nx = clamp(eyeP.x / rx, -1.0, 1.0);
+                    float curveProfile = sqrt(max(0.0, 1.0 - nx * nx));
+                    float halfH = 0.505 * clamp(openSpan / 1.12, 0.0, 1.0);
 
-                    float lidStrength = max(b, dl);
-                    float lidCurve = 0.06 * eyeP.x * eyeP.x * (1.0 - lidStrength);
-                    float yAdj = eyeP.y + lidCurve;
+                    // 喜び・ごきげん時は中央がふんわり持ち上がる「⌒」微笑みアーチを加える
+                    float archOffset = (0.18 * happy + 0.07 * isMusic) * curveProfile * (1.0 - b);
+                    float upperTilt = 0.14 * eyeP.x * isQuestion * (1.0 - b);
+                    float upperY = lidCenterY + archOffset + upperTilt + halfH * curveProfile;
+                    float lowerY = lidCenterY + archOffset - halfH * curveProfile;
 
                     // dLid < 0 が開眼部（中央）、dLid > 0 がまぶた部（上下）
-                    float dLid = max(yAdj - topY, botY - yAdj);
-                    float lidW = mix(0.014, 0.022, lidStrength);
-                    // 開口部を線幅ぶん内側に縮め、閉じかけの2本の線の隙間に白目や瞳の縞が残らないようにする
-                    float mLid = aaStepSoft(dLid + lidW, GLASS_DEFOCUS);
-                    float mLidLine = aaStepSoft(abs(dLid) - lidW, GLASS_DEFOCUS) * mSclera * smoothstep(0.03, 0.14, lidStrength);
+                    // 黒い線は描かず、閉じきり付近で滑らかにミント肌へ溶け込ませる
+                    float dLid = max(eyeP.y - upperY, lowerY - eyeP.y);
+                    float mLid = aaStepSoft(dLid, GLASS_DEFOCUS) * smoothstep(0.94, 0.78, max(b, sl));
 
                     eyeCol = mix(mintCol, eyeCol, mLid);
-                    eyeCol = mix(eyeCol, colOutline, mLidLine);
+                    mOpenEye = mSclera * mLid;
                 }
 
                 eyeSurface = mix(eyeSurface, eyeCol, mSclera);
+
+                // なで喜び・熟睡・heart リアクション時のコミカルなピンク丸ほっぺ（セルルック）
+                if (happy > 0.01 || isHeart > 0.01) {
+                    float cheekAmt = clamp(max(happy, isHeart), 0.0, 1.0);
+                    float cheekScale = mix(0.35, 1.0, smoothstep(0.0, 0.55, cheekAmt));
+                    float closeBlend = clamp(happy, 0.0, 1.0);
+                    float cx = mix(0.57, 0.45, closeBlend);
+                    float cy = mix(-0.07, -0.11, closeBlend);
+
+                    vec2 cheekRad = vec2(0.088, 0.068) * cheekScale;
+                    vec2 q = (vec2(abs(eyeP.x) - cx, eyeP.y - cy)) / max(cheekRad, vec2(0.001));
+                    float dCheek = (length(q) - 1.0) * cheekRad.y;
+                    float mCheek = aaStepSoft(dCheek, GLASS_DEFOCUS) * (1.0 - mOpenEye * 0.95);
+
+                    vec3 colCheek = mix(vec3(0.933, 0.451, 0.600), vec3(1.000, 0.584, 0.722), toon1);
+                    float dCheekHl = (length(q - vec2(-0.30, 0.28)) - 0.20) * cheekRad.y;
+                    float mCheekHl = aaStepSoft(dCheekHl, GLASS_DEFOCUS) * mCheek;
+                    colCheek = mix(colCheek, vec3(1.000, 0.855, 0.910), mCheekHl * 0.85);
+
+                    float cheekOpacity = smoothstep(0.0, 0.35, cheekAmt) * mix(0.84, 0.92, happy);
+                    eyeSurface = mix(eyeSurface, colCheek, mCheek * cheekOpacity);
+                }
             }
 
             float bodyEdge = smoothstep(0.0, 0.08, max(dot(N, V), 0.0));
@@ -506,73 +814,47 @@ vec3 evalBehindGlass(
     return finalCol;
 }
 
-// 手前側 UI と奥側（目玉＋宇宙）の間にある厚い観測窓ガラス風ポストエフェクト（すべて固定・非まぶしい強度）
+// 手前側 UI と奥側（目玉＋宇宙）の間にある光沢クリア観測窓ガラスポストエフェクト（すべて固定）
 vec3 applyGlassPane(
     vec3 sceneCol,
     vec2 uv,
     float aspect,
-    float frostMask,
-    float eyeMaskCenter,
     float dEyeEdge
 ) {
-    // 1. ソーダ石灰ガラス特有の透過吸収と環境光ベールによる黒レベル微持ち上げ
-    vec3 col = sceneCol * vec3(0.91, 0.96, 0.985);
-    float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(luma), 0.06 + 0.04 * eyeMaskCenter);
+    // 1. 澄んだクリアガラス透過と上部からの微かなフレネル環境光グロス
+    vec3 col = sceneCol * vec3(0.96, 0.99, 1.00);
+    float topFresnel = pow(smoothstep(-0.35, 1.0, uv.y), 2.2);
+    col += vec3(0.18, 0.34, 0.50) * topFresnel * 0.075;
 
-    vec3 ambientVeil = mix(
-        vec3(0.015, 0.028, 0.046),
-        vec3(0.028, 0.052, 0.076),
-        smoothstep(-0.9, 1.0, uv.y)
-    );
-    col = col * 0.93 + ambientVeil;
+    // 2. 固定・艶やかな鏡面斜めグロス反射（表裏2面反射＋片側シャープな光沢帯）
+    float topFade = smoothstep(-0.85, 0.95, uv.y);
+    float diag = uv.x * 0.62 + uv.y * 0.88 + uv.x * uv.x * 0.04;
 
-    // 擬似ソフト拡散（5タップぼかしの代わりに明るさを平均方向へ寄せ、ガラス越しにわずかに奥まった見え方を作る）
-    col = mix(col, vec3(dot(col, vec3(0.333))) * 0.6 + col * 0.4, 0.04 + 0.05 * frostMask);
+    float dMain = diag - 0.14;
+    float glossMain = smoothstep(-0.02, 0.015, dMain) * smoothstep(0.34, 0.02, dMain)
+        * (0.032 + 0.045 * topFade);
+    float glossSharp = smoothstep(0.032, 0.008, abs(diag + 0.22))
+        * (0.026 + 0.036 * topFade);
+    float glossSub = smoothstep(0.14, 0.015, abs(diag - 0.72))
+        * (0.018 * topFade);
+    vec3 colGloss = vec3(0.86, 0.95, 1.00);
+    col += colGloss * (glossMain + glossSharp + glossSub);
 
-    // 擬似ブラー靄：ぼかした目玉シルエットの代理色を薄く混ぜ、厚いガラス越しの霞みを再現
+    // 3. 目玉上縁の繊細なクリア反射（靄ではなくシャープな表面映り込み）
     float entryVis = smoothstep(0.15, 0.95, clamp(u_entry_progress, 0.0, 1.0));
-    float softSil = smoothstep(0.07, -0.09, dEyeEdge) * entryVis;
-    vec3 hazeProxy = mix(vec3(0.05, 0.09, 0.15), vec3(0.56, 0.82, 0.78), softSil);
-    col = mix(col, hazeProxy, 0.10 + 0.10 * frostMask);
-    // 全体にごく淡い乳白ブルーの霧
-    col = mix(col, vec3(0.30, 0.42, 0.52), 0.035 + 0.05 * frostMask);
+    float eyeRimGloss = exp(-abs(dEyeEdge) * 26.0) * smoothstep(-0.3, 0.6, uv.y) * entryVis;
+    col += vec3(0.62, 0.96, 0.88) * eyeRimGloss * 0.045;
 
-    // 2. 目玉の明かりによるガラス内面への控えめな照り返し（Glass Proximity Scatter）
-    float haloOuter = exp(-max(dEyeEdge, 0.0) * 7.5) * smoothstep(-0.28, 0.06, dEyeEdge);
-    float haloInner = smoothstep(0.10, -0.22, dEyeEdge) * (0.30 + 0.70 * frostMask);
-    float scatter = (haloOuter * (0.55 + 0.65 * frostMask) + haloInner * 0.28) * entryVis;
-    col += vec3(0.54, 0.90, 0.82) * scatter * 0.10;
-
-    // 3. 固定・まぶしくない自然な斜めガラス反射（上側から下側へ自然にフェード）
-    float topFade = smoothstep(-0.95, 0.95, uv.y);
-    float diag = uv.x * 0.68 + uv.y * 0.92 + uv.x * uv.x * 0.055;
-    float stripeWide = smoothstep(0.32, 0.12, abs(diag - 0.16)) * (0.012 + 0.014 * topFade);
-    float stripeThin = smoothstep(0.075, 0.025, abs(diag + 0.24)) * (0.012 + 0.016 * topFade);
-    float stripeSub  = smoothstep(0.18, 0.04, abs(diag - 0.78)) * (0.008 * topFade);
-    vec3 colSheen = vec3(0.82, 0.93, 1.00);
-    col += colSheen * (stripeWide + stripeThin + stripeSub);
-
-    // 4. 繊細なフロストムラ・結露微粒子・固定ヘアライン
-    col = mix(col, vec3(0.42, 0.60, 0.72), frostMask * 0.045);
-
-    float microLine = smoothstep(0.008, 0.002, abs(fract((uv.x * 0.8 + uv.y * 1.1) * 4.5) - 0.5))
-        * step(0.84, vnoise(uv * 2.2 + vec2(3.1, 7.4))) * 0.008;
-    col += vec3(0.659, 0.953, 0.847) * microLine;
-
-    // 結露微粒子は vnoise ではなく軽量な 1 回ハッシュで生成
-    float dewMask = step(0.992, hash21(floor(uv * 90.0))) * (0.35 + 0.65 * frostMask);
-    col += vec3(0.72, 0.90, 0.98) * dewMask * 0.014;
-
-    // 5. 厚い強化ガラスの二重ベベルエッジ＆ソーダガラス青緑リム＋穏やかな周辺減光
+    // 4. 磨かれた強化ガラスのシャープな二重ベベル光沢＆ソーダガラス青緑エッジ
     vec2 edgeN = vec2(abs(uv.x) / max(aspect, 0.1), abs(uv.y));
     float boxEdge = max(edgeN.x, edgeN.y);
-    float innerBevel = smoothstep(0.014, 0.003, abs(boxEdge - 0.956));
-    float outerRim = smoothstep(0.968, 0.996, boxEdge);
-    float vignette = smoothstep(0.75, 1.24, length(edgeN * vec2(0.84, 0.94)));
-    col *= mix(1.0, 0.87, vignette);
-    col += vec3(0.74, 0.90, 0.98) * innerBevel * 0.055;
-    col += vec3(0.35, 0.79, 0.72) * outerRim * 0.115;
+    float bevelLight = 0.55 + 0.45 * clamp(uv.y * 0.6 - uv.x * 0.25 + 0.3, 0.0, 1.0);
+    float innerBevel = smoothstep(0.009, 0.002, abs(boxEdge - 0.956));
+    float outerRim = smoothstep(0.972, 0.998, boxEdge);
+    float vignette = smoothstep(0.78, 1.25, length(edgeN * vec2(0.85, 0.95)));
+    col *= mix(1.0, 0.90, vignette);
+    col += vec3(0.86, 0.95, 1.00) * innerBevel * (0.075 + 0.065 * bevelLight);
+    col += vec3(0.42, 0.86, 0.78) * outerRim * (0.11 + 0.06 * bevelLight);
 
     return clamp(col, 0.0, 1.0);
 }
@@ -589,12 +871,6 @@ void main() {
     float edgeFactor = clamp(edgeDist, 0.0, 1.5);
     float boxEdge = max(edgeN.x, edgeN.y);
     float bevelZone = smoothstep(0.948, 0.994, boxEdge);
-
-    // 固定フロストマスク（1回の vnoise で四隅と下端〜目玉周辺に広がる自然な艶ムラを生成）
-    float baseFrost = smoothstep(0.40, 0.80, vnoise(uv * 2.2 + vec2(4.2, -1.9)));
-    float cornerBias = smoothstep(0.45, 1.15, length(edgeN));
-    float bottomBias = smoothstep(0.25, -0.95, uv.y) * 0.35;
-    float frostMask = clamp(baseFrost * (0.35 + 0.65 * max(cornerBias, bottomBias)), 0.0, 1.0);
 
     // ガラス表面の微細な屈折ディストーション（外周曲率＋単一周波ウェーブ＋ベベルプリズム）
     float glassWave = (vnoise(uv * 3.2) - 0.5) * 0.0040;
@@ -616,11 +892,11 @@ void main() {
 
     vec3 sc = vec3(u_eye_offset.x, centerY, 0.0);
 
-    // 奥側シーンを 1 回だけ評価（軽量化のため 5 タップを廃止）
+    // 奥側シーンを 1 回だけ評価
     float eyeMask;
     vec3 sceneCol = evalBehindGlass(glassUv, aspect, minRes, topRest, R, R_out, sc, eyeMask);
 
-    // 球表面からの見かけ距離（ガラス内面照り返しハロー＆擬似色収差用）
+    // 球表面からの見かけ距離（ガラス表面映り込み＆擬似色収差用）
     vec3 ro = vec3(0.0, 0.0, 3.2);
     vec3 rdC = normalize(vec3(glassUv, -2.3));
     vec3 ocC = ro - sc;
@@ -637,7 +913,7 @@ void main() {
     sceneCol += vec3(0.03, 0.0, 0.04) * fringe * bevelZone;
 
     // 観測窓ガラス越しエフェクトを奥側シーン全体に適用
-    vec3 finalCol = applyGlassPane(sceneCol, uv, aspect, frostMask, eyeMask, dEyeEdge);
+    vec3 finalCol = applyGlassPane(sceneCol, uv, aspect, dEyeEdge);
 
     fragColor = vec4(finalCol, 1.0);
 }

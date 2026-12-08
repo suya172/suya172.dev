@@ -35,11 +35,19 @@ pub struct EyeRenderer {
     u_blink: Option<glow::UniformLocation>,
     u_drowsy: Option<glow::UniformLocation>,
     u_drowsy_lid: Option<glow::UniformLocation>,
+    u_sleep: Option<glow::UniformLocation>,
+    u_happy: Option<glow::UniformLocation>,
+    u_pupil_shake: Option<glow::UniformLocation>,
+    u_shake_energy: Option<glow::UniformLocation>,
     title_program: glow::Program,
     title_tex: glow::Texture,
     title_tex_size: [f32; 2],
+    title_char_count: f32,
+    title_text_x: [f32; 2],
     u_title_tex: Option<glow::UniformLocation>,
     u_title_tex_size: Option<glow::UniformLocation>,
+    u_title_char_count: Option<glow::UniformLocation>,
+    u_title_text_x: Option<glow::UniformLocation>,
     u_title_time: Option<glow::UniformLocation>,
     u_title_stepped_time: Option<glow::UniformLocation>,
     u_title_progress: Option<glow::UniformLocation>,
@@ -54,6 +62,9 @@ impl EyeRenderer {
         title_rgba: &[u8],
         title_w: u32,
         title_h: u32,
+        title_char_count: u32,
+        title_text_x_min: f32,
+        title_text_x_max: f32,
     ) -> Result<Self, String> {
         let expected_len = (title_w as usize)
             .checked_mul(title_h as usize)
@@ -135,8 +146,14 @@ impl EyeRenderer {
                 u_blink: gl.get_uniform_location(eye_program, "u_blink"),
                 u_drowsy: gl.get_uniform_location(eye_program, "u_drowsy"),
                 u_drowsy_lid: gl.get_uniform_location(eye_program, "u_drowsy_lid"),
+                u_sleep: gl.get_uniform_location(eye_program, "u_sleep"),
+                u_happy: gl.get_uniform_location(eye_program, "u_happy"),
+                u_pupil_shake: gl.get_uniform_location(eye_program, "u_pupil_shake"),
+                u_shake_energy: gl.get_uniform_location(eye_program, "u_shake_energy"),
                 u_title_tex: gl.get_uniform_location(title_program, "u_tex"),
                 u_title_tex_size: gl.get_uniform_location(title_program, "u_tex_size"),
+                u_title_char_count: gl.get_uniform_location(title_program, "u_char_count"),
+                u_title_text_x: gl.get_uniform_location(title_program, "u_text_x"),
                 u_title_time: gl.get_uniform_location(title_program, "u_time"),
                 u_title_stepped_time: gl.get_uniform_location(title_program, "u_stepped_time"),
                 u_title_progress: gl.get_uniform_location(title_program, "u_title_progress"),
@@ -148,6 +165,11 @@ impl EyeRenderer {
                 title_program,
                 title_tex,
                 title_tex_size: [title_w as f32, title_h as f32],
+                title_char_count: (title_char_count.max(1)) as f32,
+                title_text_x: [
+                    title_text_x_min.clamp(0.0, 1.0),
+                    title_text_x_max.clamp(0.0, 1.0),
+                ],
             })
         }
     }
@@ -208,6 +230,19 @@ impl EyeRenderer {
             if let Some(loc) = &self.u_drowsy_lid {
                 self.gl.uniform_1_f32(Some(loc), u.drowsy_lid);
             }
+            if let Some(loc) = &self.u_sleep {
+                self.gl.uniform_1_f32(Some(loc), u.sleep);
+            }
+            if let Some(loc) = &self.u_happy {
+                self.gl.uniform_1_f32(Some(loc), u.happy);
+            }
+            if let Some(loc) = &self.u_pupil_shake {
+                self.gl
+                    .uniform_2_f32(Some(loc), u.pupil_shake[0], u.pupil_shake[1]);
+            }
+            if let Some(loc) = &self.u_shake_energy {
+                self.gl.uniform_1_f32(Some(loc), u.shake_energy);
+            }
 
             self.gl.draw_arrays(glow::TRIANGLES, 0, 3);
 
@@ -228,6 +263,13 @@ impl EyeRenderer {
                         self.title_tex_size[0],
                         self.title_tex_size[1],
                     );
+                }
+                if let Some(loc) = &self.u_title_char_count {
+                    self.gl.uniform_1_f32(Some(loc), self.title_char_count);
+                }
+                if let Some(loc) = &self.u_title_text_x {
+                    self.gl
+                        .uniform_2_f32(Some(loc), self.title_text_x[0], self.title_text_x[1]);
                 }
                 if let Some(loc) = &self.u_title_time {
                     self.gl.uniform_1_f32(Some(loc), u.time);

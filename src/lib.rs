@@ -30,6 +30,12 @@ mod wasm_app {
         dpr: f64,
         last_time_ms: f64,
         context_lost: bool,
+        is_petting: bool,
+        last_pet_client: Option<[f64; 2]>,
+    }
+
+    thread_local! {
+        static ACTIVE_CTX: RefCell<Option<Rc<RefCell<AppContext>>>> = const { RefCell::new(None) };
     }
 
     impl AppContext {
@@ -99,6 +105,9 @@ mod wasm_app {
         title_rgba: &[u8],
         title_w: u32,
         title_h: u32,
+        title_char_count: u32,
+        title_text_x_min: f32,
+        title_text_x_max: f32,
     ) -> Result<(), JsValue> {
         let window = web_sys::window()
             .ok_or_else(|| JsValue::from_str("window オブジェクトを取得できませんでした"))?;
@@ -123,8 +132,16 @@ mod wasm_app {
             .dyn_into()
             .map_err(|_| JsValue::from_str("WebGl2RenderingContext への変換に失敗しました"))?;
 
-        let renderer = EyeRenderer::new(gl, title_rgba, title_w, title_h)
-            .map_err(|e| JsValue::from_str(&e))?;
+        let renderer = EyeRenderer::new(
+            gl,
+            title_rgba,
+            title_w,
+            title_h,
+            title_char_count,
+            title_text_x_min,
+            title_text_x_max,
+        )
+        .map_err(|e| JsValue::from_str(&e))?;
 
         let reduced_motion = matches_media(&window, "(prefers-reduced-motion: reduce)");
         let coarse_pointer = matches_media(&window, "(pointer: coarse)");
@@ -141,10 +158,13 @@ mod wasm_app {
             dpr: 1.0,
             last_time_ms: performance.now(),
             context_lost: false,
+            is_petting: false,
+            last_pet_client: None,
         };
         ctx.sync_canvas_size();
 
         let ctx_rc = Rc::new(RefCell::new(ctx));
+        ACTIVE_CTX.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&ctx_rc)));
 
         bind_window_events(&window, &ctx_rc)?;
         bind_context_lost(&canvas, &document, &ctx_rc)?;
@@ -195,6 +215,41 @@ mod wasm_app {
         client_to_coords(window, cx, cy).0
     }
 
+    /// シェーダーと同一のレイ-球交差判定でポインタが目玉の上にあるか判定する
+    fn is_over_eye(window: &Window, client_x: f64, client_y: f64) -> bool {
+        let vw = window
+            .inner_width()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1280.0)
+            .max(1.0);
+        let vh = window
+            .inner_height()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(720.0)
+            .max(1.0);
+        let aspect = vw / vh;
+        let uv_x = (client_x - 0.5 * vw) / (0.5 * vh);
+        let uv_y = (0.5 * vh - client_y) / (0.5 * vh);
+
+        let r = (aspect * 0.72).clamp(0.95, 1.45);
+        let hit_r = r * 1.06;
+        let sc_y = -0.28 - r;
+
+        let len = (uv_x * uv_x + uv_y * uv_y + 2.3 * 2.3).sqrt();
+        let rdx = uv_x / len;
+        let rdy = uv_y / len;
+        let rdz = -2.3 / len;
+
+        let ocx = 0.0;
+        let ocy = -sc_y;
+        let ocz = 3.2;
+        let b = ocx * rdx + ocy * rdy + ocz * rdz;
+        let c = ocx * ocx + ocy * ocy + ocz * ocz - hit_r * hit_r;
+        b * b - c >= 0.0
+    }
+
     fn bind_window_events(
         window: &Window,
         ctx_rc: &Rc<RefCell<AppContext>>,
@@ -217,15 +272,76 @@ mod wasm_app {
             let ctx_down = Rc::clone(ctx_rc);
             let win_down = window.clone();
             let cb = Closure::<dyn FnMut(PointerEvent)>::wrap(Box::new(move |ev: PointerEvent| {
-                if ev.pointer_type() != "mouse" {
-                    let (look, _) =
-                        client_to_coords(&win_down, ev.client_x() as f64, ev.client_y() as f64);
-                    if let Ok(mut ctx) = ctx_down.try_borrow_mut() {
+                let cx = ev.client_x() as f64;
+                let cy = ev.client_y() as f64;
+                let is_mouse_left = ev.pointer_type() == "mouse" && ev.button() == 0;
+                let is_touch_or_pen = ev.pointer_type() != "mouse";
+
+                if let Ok(mut ctx) = ctx_down.try_borrow_mut() {
+                    if (is_mouse_left || is_touch_or_pen) && is_over_eye(&win_down, cx, cy) {
+                        ctx.is_petting = true;
+                        ctx.last_pet_client = Some([cx, cy]);
+                    } else if is_touch_or_pen {
+                        let (look, _) = client_to_coords(&win_down, cx, cy);
                         ctx.state.trigger_tap(look[0], look[1]);
                     }
                 }
             }));
             window.add_event_listener_with_callback("pointerdown", cb.as_ref().unchecked_ref())?;
+            cb.forget();
+        }
+
+        {
+            let ctx_pmove = Rc::clone(ctx_rc);
+            let win_pmove = window.clone();
+            let cb = Closure::<dyn FnMut(PointerEvent)>::wrap(Box::new(move |ev: PointerEvent| {
+                let cx = ev.client_x() as f64;
+                let cy = ev.client_y() as f64;
+                let is_mouse = ev.pointer_type() == "mouse";
+                let left_held = (ev.buttons() & 1) != 0;
+
+                if let Ok(mut ctx) = ctx_pmove.try_borrow_mut() {
+                    if is_mouse && !left_held {
+                        ctx.is_petting = false;
+                        ctx.last_pet_client = None;
+                        return;
+                    }
+                    if ctx.is_petting && is_over_eye(&win_pmove, cx, cy) {
+                        if let Some([lx, ly]) = ctx.last_pet_client {
+                            let dx = cx - lx;
+                            let dy = cy - ly;
+                            let dist_px = (dx * dx + dy * dy).sqrt();
+                            if dist_px > 0.5 {
+                                let vh = win_pmove
+                                    .inner_height()
+                                    .ok()
+                                    .and_then(|v| v.as_f64())
+                                    .unwrap_or(720.0)
+                                    .max(1.0);
+                                let rub_dist = (dist_px / vh) as f32;
+                                let dir_x = (dx / dist_px) as f32;
+                                ctx.state.add_pet_rub(rub_dist, dir_x);
+                            }
+                        }
+                        ctx.last_pet_client = Some([cx, cy]);
+                    } else if ctx.is_petting {
+                        ctx.last_pet_client = None;
+                    }
+                }
+            }));
+            window.add_event_listener_with_callback("pointermove", cb.as_ref().unchecked_ref())?;
+            cb.forget();
+        }
+
+        for end_event in ["pointerup", "pointercancel", "blur"] {
+            let ctx_end = Rc::clone(ctx_rc);
+            let cb = Closure::<dyn FnMut(Event)>::wrap(Box::new(move |_ev: Event| {
+                if let Ok(mut ctx) = ctx_end.try_borrow_mut() {
+                    ctx.is_petting = false;
+                    ctx.last_pet_client = None;
+                }
+            }));
+            window.add_event_listener_with_callback(end_event, cb.as_ref().unchecked_ref())?;
             cb.forget();
         }
 
@@ -348,7 +464,22 @@ mod wasm_app {
 
         Ok(())
     }
+
+    /// モバイル端末のシェイク検知結果（強度 0..1 と方向ベクトル）を瞳孔の減衰振動へ反映する
+    #[wasm_bindgen]
+    pub fn trigger_shake(intensity: f32, dir_x: f32, dir_y: f32) {
+        if !intensity.is_finite() || !dir_x.is_finite() || !dir_y.is_finite() {
+            return;
+        }
+        ACTIVE_CTX.with(|slot| {
+            if let Some(ctx_rc) = slot.borrow().as_ref() {
+                if let Ok(mut ctx) = ctx_rc.try_borrow_mut() {
+                    ctx.state.trigger_shake(intensity, dir_x, dir_y);
+                }
+            }
+        });
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wasm_app::start_app;
+pub use wasm_app::{start_app, trigger_shake};

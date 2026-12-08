@@ -30,38 +30,17 @@
   <!-- カーソル軌跡パーティクル用最前面キャンバス -->
   <canvas id="cursor-trail" class="cursor-trail" aria-hidden="true"></canvas>
 
-  <!-- ポップなセルルック・カスタムカーソル（2階調セル影付き） -->
+  <!-- 観測窓・すりガラス UI に統一したクリアガラス・ポインタ -->
   <div id="custom-cursor" class="custom-cursor" aria-hidden="true">
-    <svg class="cursor-svg" viewBox="0 0 36 36" width="44" height="44" aria-hidden="true" focusable="false">
-      <!-- 矢印本体 -->
+    <svg class="cursor-svg" viewBox="0 0 28 28" width="38" height="38" aria-hidden="true" focusable="false">
       <path
-        class="cursor-arrow"
-        d="M5 4 L25 14.5 L16 17.8 L12.5 26.8 Z"
-      />
-      <!-- 2階調セル影（右下側） -->
-      <path
-        class="cursor-arrow-shade"
-        d="M5 4 L16 17.8 L12.5 26.8 Z"
-      />
-      <!-- 矢印主線 -->
-      <path
-        d="M5 4 L25 14.5 L16 17.8 L12.5 26.8 Z"
-        fill="none"
-        stroke="#14181A"
-        stroke-width="1.8"
+        class="cursor-pointer-body"
+        d="M4.5 3.5 L21.5 12.2 L13.8 14.8 L10.8 22.8 Z"
+        stroke-width="1.4"
         stroke-linejoin="round"
         stroke-linecap="round"
       />
-      <!-- キャッチライト -->
-      <ellipse cx="11.5" cy="10.2" rx="1.9" ry="1.05" transform="rotate(-24 11.5 10.2)" fill="#FFFFFF" />
-      <!-- 星バッジ -->
-      <path
-        class="cursor-star"
-        d="M27.5 18.5 L29 22 L32.5 23.5 L29 25 L27.5 28.5 L26 25 L22.5 23.5 L26 22 Z"
-        stroke="#14181A"
-        stroke-width="1.6"
-        stroke-linejoin="round"
-      />
+      <circle class="cursor-pointer-core" cx="10.2" cy="10.4" r="1.4" />
     </svg>
   </div>
 </body>

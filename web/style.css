@@ -18,33 +18,54 @@
   --iris: #FFCE5C;
   --iris-shadow: #E6A23C;
 
-  --card-size: clamp(104px, 14vw, 152px);
-  --card-pad: 10px;
-  --card-radius: 22px;
-  --inner-radius: 13px;
-  --links-gap: clamp(1.1rem, 3.5vw, 2.75rem);
+  /* かわいくてぷっくり透明感のあるピル型SNSボタン用変数 */
+  --pill-bg: rgba(16, 24, 42, 0.68);
+  --pill-border: rgba(255, 255, 255, 0.24);
+  --pill-highlight: rgba(255, 255, 255, 0.28);
+  --pill-fg: #F7FBFA;
+  --pill-badge-bg: linear-gradient(145deg, #D5FAEE 0%, #9EE9CF 100%);
+  --pill-badge-hover-bg: linear-gradient(145deg, #FFF7CC 0%, #FFE066 100%);
+  --pill-hover-bg: rgba(235, 252, 246, 0.94);
+  --pill-hover-fg: #102026;
+
+  --pill-height: 54px;
+  --pill-pad-left: 10px;
+  --pill-pad-right: 22px;
+  --pill-badge-size: 36px;
+  --pill-icon: 18px;
+  --pill-font: 14px;
+  --links-gap: 16px;
 }
 
 /* リンク数に応じた自動密度調整（1〜3: normal, 4: medium, 5〜6: compact, 7+: dense） */
 html[data-link-density="medium"] {
-  --card-size: clamp(92px, 12vw, 134px);
-  --links-gap: clamp(0.9rem, 2.8vw, 2rem);
+  --pill-height: 52px;
+  --pill-pad-left: 9px;
+  --pill-pad-right: 20px;
+  --pill-badge-size: 34px;
+  --pill-icon: 17px;
+  --pill-font: 14px;
+  --links-gap: 14px;
 }
 
 html[data-link-density="compact"] {
-  --card-size: clamp(80px, 10.5vw, 114px);
-  --card-pad: 8px;
-  --card-radius: 18px;
-  --inner-radius: 10px;
-  --links-gap: clamp(0.75rem, 2.2vw, 1.5rem);
+  --pill-height: 46px;
+  --pill-pad-left: 8px;
+  --pill-pad-right: 17px;
+  --pill-badge-size: 30px;
+  --pill-icon: 15px;
+  --pill-font: 13px;
+  --links-gap: 12px;
 }
 
 html[data-link-density="dense"] {
-  --card-size: clamp(70px, 8.8vw, 94px);
-  --card-pad: 7px;
-  --card-radius: 16px;
-  --inner-radius: 8px;
-  --links-gap: clamp(0.65rem, 1.8vw, 1.15rem);
+  --pill-height: 42px;
+  --pill-pad-left: 7px;
+  --pill-pad-right: 15px;
+  --pill-badge-size: 28px;
+  --pill-icon: 14px;
+  --pill-font: 12px;
+  --links-gap: 10px;
 }
 
 *,
@@ -108,7 +129,7 @@ html[data-webgl-fallback="true"] .eye-fallback {
   flex-direction: column;
   align-items: center;
   padding-top: clamp(2.25rem, 6.5dvh, 4.5rem);
-  gap: clamp(1.5rem, 4dvh, 2.75rem);
+  gap: clamp(1.75rem, 4.2dvh, 2.75rem);
 }
 
 html[data-link-density="compact"] .profile,
@@ -132,11 +153,35 @@ html[data-link-density="dense"] .username {
 }
 
 /* WebGL2 稼働時は @suya172 を専用 GLSL シェーダーで描画するため HTML テキストを透明化 */
-html:not([data-webgl-fallback="true"]) .username {
+html:not([data-webgl-fallback="true"]) .username,
+html:not([data-webgl-fallback="true"]) .username-char {
   color: transparent;
   user-select: none;
   animation: none;
 }
+
+/* フォールバック表示時の一文字ずつ登場アニメーション */
+.username-char {
+  display: inline-block;
+  animation: fadeSlideInTitleChar 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.username-char:nth-child(1)  { animation-delay: 0ms; }
+.username-char:nth-child(2)  { animation-delay: 55ms; }
+.username-char:nth-child(3)  { animation-delay: 110ms; }
+.username-char:nth-child(4)  { animation-delay: 165ms; }
+.username-char:nth-child(5)  { animation-delay: 220ms; }
+.username-char:nth-child(6)  { animation-delay: 275ms; }
+.username-char:nth-child(7)  { animation-delay: 330ms; }
+.username-char:nth-child(8)  { animation-delay: 385ms; }
+.username-char:nth-child(9)  { animation-delay: 440ms; }
+.username-char:nth-child(10) { animation-delay: 495ms; }
+.username-char:nth-child(11) { animation-delay: 550ms; }
+.username-char:nth-child(12) { animation-delay: 605ms; }
+.username-char:nth-child(13) { animation-delay: 660ms; }
+.username-char:nth-child(14) { animation-delay: 715ms; }
+.username-char:nth-child(15) { animation-delay: 770ms; }
+.username-char:nth-child(16) { animation-delay: 825ms; }
 
 .social-links {
   display: flex;
@@ -147,150 +192,135 @@ html:not([data-webgl-fallback="true"]) .username {
   max-width: min(92vw, 860px);
 }
 
-/* 目玉と同じ質感のセルルック・フレーム */
+/* かわいくてぷっくり光沢のある丸バッジ付きピル型ボタン */
 .social-link {
-  width: var(--card-size);
-  height: var(--card-size);
-  padding: var(--card-pad);
+  position: relative;
+  height: var(--pill-height);
+  padding: 0 var(--pill-pad-right) 0 var(--pill-pad-left);
   flex: 0 0 auto;
   display: inline-flex;
-  align-items: stretch;
-  justify-content: stretch;
-  border: 3px solid var(--outline);
-  border-radius: var(--card-radius);
-  background: linear-gradient(
-    152deg,
-    var(--mint) 0%,
-    var(--mint) 64%,
-    var(--mint-shadow) 64%,
-    var(--mint-shadow) 100%
-  );
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  border: 1.5px solid var(--pill-border);
+  border-radius: 999px;
+  background-color: var(--pill-bg);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  color: var(--pill-fg);
   box-shadow:
-    inset 0 4px 0 var(--mint-rim),
-    0 6px 0 var(--outline);
+    inset 0 2px 3px var(--pill-highlight),
+    inset 0 -2px 5px rgba(5, 10, 22, 0.35),
+    0 6px 16px rgba(4, 7, 15, 0.34);
   text-decoration: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
-  transition: transform 120ms steps(3, end), box-shadow 120ms steps(3, end);
-  animation:
-    fadeSlideInIcon 500ms cubic-bezier(0.22, 1, 0.36, 1) both,
-    cardFloat 3.6s ease-in-out var(--float-delay, 650ms) infinite;
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    box-shadow 260ms ease;
+  animation: fadeSlideInIcon 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-.social-link-inner {
+.social-link:nth-child(1) { animation-delay: 320ms; }
+.social-link:nth-child(2) { animation-delay: 430ms; }
+.social-link:nth-child(3) { animation-delay: 540ms; }
+.social-link:nth-child(4) { animation-delay: 650ms; }
+.social-link:nth-child(5) { animation-delay: 760ms; }
+.social-link:nth-child(6) { animation-delay: 870ms; }
+.social-link:nth-child(7) { animation-delay: 980ms; }
+.social-link:nth-child(8) { animation-delay: 1090ms; }
+
+.social-link-icon-wrap {
   position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border: 2.5px solid var(--outline);
-  border-radius: var(--inner-radius);
-  background: linear-gradient(
-    158deg,
-    var(--sclera) 0%,
-    var(--sclera) 72%,
-    var(--sclera-shadow) 72%,
-    var(--sclera-shadow) 100%
-  );
-  color: var(--outline);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-user-drag: none;
-  transition: background 120ms steps(2, end);
-}
-
-/* ユーザー名と同じ 15fps 水平マイクログリッチ帯（ホバー時のみ表示） */
-.social-link-inner::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0;
+  width: var(--pill-badge-size);
+  height: var(--pill-badge-size);
+  border-radius: 50%;
+  background: var(--pill-badge-bg);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.72),
+    0 2px 6px rgba(4, 10, 18, 0.25);
+  flex: 0 0 auto;
   pointer-events: none;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0px,
-    transparent 5px,
-    rgba(20, 24, 26, 0.10) 5px,
-    rgba(20, 24, 26, 0.10) 7px
-  );
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 220ms ease,
+    box-shadow 220ms ease;
 }
 
-/* 白目と同じ右上ハードエッジ・キャッチライト */
-.social-link-inner::after {
+/* 丸バッジ左上のつややかな水滴キャッチライト */
+.social-link-icon-wrap::after {
   content: "";
   position: absolute;
-  top: 7px;
-  right: 8px;
-  width: 10px;
-  height: 14px;
+  top: 4px;
+  left: 6px;
+  width: 30%;
+  height: 18%;
   border-radius: 999px;
-  background-color: #FFFFFF;
-  transform: rotate(-18deg);
-  transition: transform 120ms steps(3, end);
+  background: rgba(255, 255, 255, 0.78);
+  transform: rotate(-22deg);
   pointer-events: none;
 }
 
 .social-icon {
-  position: relative;
-  z-index: 1;
-  width: 54%;
-  height: 54%;
+  width: var(--pill-icon);
+  height: var(--pill-icon);
   object-fit: contain;
   display: block;
+  filter: none;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
-  transition: transform 120ms steps(3, end);
+  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.social-link-label {
+  font-size: var(--pill-font);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .social-link:hover {
-  animation-play-state: running, paused;
-  transform: translateY(-10px) scale(1.08);
+  background-color: var(--pill-hover-bg);
+  border-color: rgba(255, 255, 255, 0.92);
+  color: var(--pill-hover-fg);
+  transform: translateY(-4px) scale(1.03);
   box-shadow:
-    inset 0 4px 0 var(--mint-rim),
-    0 14px 0 var(--outline);
+    inset 0 2px 4px #FFFFFF,
+    0 12px 26px rgba(130, 232, 198, 0.26),
+    0 6px 14px rgba(4, 7, 15, 0.35);
 }
 
-.social-link:hover .social-link-inner {
-  background: linear-gradient(
-    130deg,
-    #F4F7FF 0%,
-    #F4F7FF 24%,
-    #68D3B0 24%,
-    #68D3B0 48%,
-    #7DD3FC 48%,
-    #7DD3FC 72%,
-    #FFCE5C 72%,
-    #FFCE5C 90%,
-    #F4F7FF 90%,
-    #F4F7FF 100%
-  );
-  background-size: 220% 220%;
-  animation: auroraShift 900ms steps(12, end) infinite;
-}
-
-.social-link:hover .social-link-inner::before {
-  opacity: 1;
-  animation: scanGlitch 720ms steps(10, end) infinite;
-}
-
-.social-link:hover .social-link-inner::after {
-  transform: rotate(-18deg) scale(1.18);
+.social-link:hover .social-link-icon-wrap {
+  background: var(--pill-badge-hover-bg);
+  transform: scale(1.08) rotate(-6deg);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.85),
+    0 3px 8px rgba(16, 32, 38, 0.18);
 }
 
 .social-link:hover .social-icon {
-  animation: iconChromaticGlitch 680ms steps(8, end) infinite;
+  transform: scale(1.06);
+}
+
+.social-link:active {
+  transform: translateY(-1px) scale(0.97);
 }
 
 .social-link:focus-visible {
-  outline: 3px solid var(--iris);
-  outline-offset: 4px;
-  transform: translateY(-5px);
+  outline: 2px solid #9EE9CF;
+  outline-offset: 3px;
 }
 
 /* カーソル軌跡パーティクル用キャンバス */
@@ -304,7 +334,7 @@ html:not([data-webgl-fallback="true"]) .username {
   display: block;
 }
 
-/* ポップなカスタムカーソル */
+/* クリアガラス・ミニマルポインタ */
 .custom-cursor {
   position: fixed;
   top: 0;
@@ -322,77 +352,72 @@ html:not([data-webgl-fallback="true"]) .username {
 
 .cursor-svg {
   display: block;
-  transform-origin: 6px 5px;
-  transition: transform 110ms steps(3, end);
+  width: 38px;
+  height: 38px;
+  transform-origin: 6.1px 4.75px;
+  filter: drop-shadow(0 2px 6px rgba(4, 7, 15, 0.55));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
 }
 
-.cursor-arrow {
-  fill: var(--mint);
+.cursor-pointer-body {
+  fill: rgba(240, 248, 255, 0.28);
+  stroke: rgba(255, 255, 255, 0.88);
+  transition: fill 180ms ease, stroke 180ms ease;
 }
 
-.cursor-arrow-shade {
-  fill: var(--mint-shadow);
-}
-
-.cursor-star {
-  fill: var(--iris);
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 160ms steps(3, end);
+.cursor-pointer-core {
+  fill: rgba(255, 255, 255, 0.92);
+  transition: fill 180ms ease;
 }
 
 .custom-cursor.is-hover .cursor-svg {
-  transform: scale(1.14) rotate(-6deg);
+  transform: scale(1.16);
+  filter: drop-shadow(0 0 10px rgba(168, 243, 216, 0.65));
 }
 
-.custom-cursor.is-hover .cursor-arrow {
-  fill: var(--iris);
-}
-
-.custom-cursor.is-hover .cursor-arrow-shade {
-  fill: var(--iris-shadow);
-}
-
-.custom-cursor.is-hover .cursor-star {
-  fill: var(--mint);
-  transform: rotate(45deg) scale(1.25);
+.custom-cursor.is-hover .cursor-pointer-body {
+  fill: rgba(168, 243, 216, 0.34);
+  stroke: #FFFFFF;
 }
 
 .custom-cursor.is-pressed .cursor-svg {
-  transform: scale(0.92) rotate(4deg);
+  transform: scale(0.90);
 }
 
 @media (max-width: 640px) {
   :root {
-    --card-size: clamp(80px, 23vw, 104px);
-    --card-pad: 7px;
-    --card-radius: 18px;
-    --inner-radius: 10px;
-    --links-gap: 0.85rem;
+    --pill-height: 46px;
+    --pill-pad-left: 8px;
+    --pill-pad-right: 16px;
+    --pill-badge-size: 30px;
+    --pill-icon: 15px;
+    --pill-font: 13px;
+    --links-gap: 10px;
   }
 
   html[data-link-density="medium"],
   html[data-link-density="compact"] {
-    --card-size: clamp(72px, 20vw, 88px);
-    --card-pad: 6px;
-    --card-radius: 16px;
-    --inner-radius: 9px;
-    --links-gap: 0.7rem;
+    --pill-height: 44px;
+    --pill-pad-left: 7px;
+    --pill-pad-right: 15px;
+    --pill-badge-size: 28px;
+    --pill-icon: 14px;
+    --pill-font: 13px;
+    --links-gap: 10px;
   }
 
   html[data-link-density="dense"] {
-    --card-size: clamp(64px, 18vw, 76px);
-    --card-pad: 5px;
-    --card-radius: 14px;
-    --inner-radius: 8px;
-    --links-gap: 0.55rem;
+    --pill-height: 40px;
+    --pill-pad-left: 6px;
+    --pill-pad-right: 13px;
+    --pill-badge-size: 26px;
+    --pill-icon: 13px;
+    --pill-font: 12px;
+    --links-gap: 8px;
   }
 
-  .social-link-inner::after {
-    width: 7px;
-    height: 10px;
-    top: 5px;
-    right: 6px;
+  .social-links {
+    max-width: min(92vw, 360px);
   }
 }
 
@@ -414,81 +439,35 @@ html:not([data-webgl-fallback="true"]) .username {
   }
 }
 
-@keyframes fadeSlideInIcon {
+@keyframes fadeSlideInTitleChar {
   from {
     opacity: 0;
-    transform: translateY(-14px);
+    transform: translateY(-16px) scale(0.92);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
-@keyframes cardFloat {
-  0%,
-  100% {
-    translate: 0 0;
+@keyframes fadeSlideInIcon {
+  from {
+    opacity: 0;
+    transform: translate(-18px, -6px) scale(0.92);
   }
-  50% {
-    translate: 0 -7px;
-  }
-}
-
-@keyframes auroraShift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-@keyframes scanGlitch {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  25% {
-    transform: translateY(-3px);
-  }
-  50% {
-    transform: translateY(2px);
-  }
-  75% {
-    transform: translateY(-1px);
-  }
-}
-
-@keyframes iconChromaticGlitch {
-  0%,
-  72%,
-  100% {
-    transform: scale(1.08) translate(0, 0);
-    filter: drop-shadow(0 0 0 transparent);
-  }
-  78% {
-    transform: scale(1.08) translate(-2px, 0);
-    filter: drop-shadow(2px 0 0 #68D3B0) drop-shadow(-2px 0 0 #FFCE5C);
-  }
-  85% {
-    transform: scale(1.08) translate(2px, -1px);
-    filter: drop-shadow(-2px 0 0 #7DD3FC) drop-shadow(2px 0 0 #FFCE5C);
-  }
-  92% {
-    transform: scale(1.08) translate(-1px, 0);
-    filter: drop-shadow(1.5px 0 0 #68D3B0);
+  to {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .username,
+  .username-char,
   .social-link,
-  .social-link-inner,
-  .social-icon {
+  .social-link-icon-wrap,
+  .social-icon,
+  .social-link-label {
     animation: none;
     transition: none;
     opacity: 1;
@@ -496,16 +475,11 @@ html:not([data-webgl-fallback="true"]) .username {
     translate: none;
   }
 
-  .social-link:hover .social-link-inner,
-  .social-link:hover .social-link-inner::before,
-  .social-link:hover .social-icon {
-    animation: none;
-    transform: none;
-    filter: none;
-  }
-
   .social-link:hover,
-  .social-link:focus-visible {
+  .social-link:active,
+  .social-link:focus-visible,
+  .social-link:hover .social-link-icon-wrap,
+  .social-link:hover .social-icon {
     transform: none;
   }
 

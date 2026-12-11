@@ -1,23 +1,37 @@
 # suya172.dev
 
-Source code for the personal profile site `suya172.dev`.  
-Built with framework-free static HTML/CSS and anime-style cel-shaded shaders powered by Rust (WebAssembly) + WebGL2 (GLSL ES 3.00).
+[日本語版 (README-ja.md)](README-ja.md)
+
+Source code for the personal profile and portfolio site `suya172.dev`.  
+Combines a WebGL2 (GLSL ES 3.00) cel-shaded interactive hero with a scoped Tailwind CSS + DaisyUI portfolio section, built with Vite and TypeScript.
+
+---
 
 ## Features
-* **Cosmic Noise Background & Observation-Window Glass Shader**: Quantized fBm nebulae, parallax starfields, soft optical diffusion, subtle chromatic dispersion, fixed low-glare reflections, and beveled soda-lime glass edges create clear depth separation between the foreground UI and the cyclops eye behind the glass.
-* **Cel-Shaded Giant Cyclops Eye**: Rendered via analytical ray-sphere intersection and spherical SDFs, featuring cursor tracking, automatic blinking, an idle drowsy nodding animation, and 15fps stepped expressions with matching particles on SNS link hover.
-* **`@suya172` Title Shader**: Renders a self-hosted Nerd Font texture with a crisp outline, 2-layer extruded shadow, cursor-reactive aurora shimmer, and micro-glitch effects.
-* **Externalized Config & Auto Layout**: Automatically adjusts card sizes, spacing, and margins based on the number of entries in `config/links.json`.
-* **Pop Custom Cursor**: Displays a two-tone cel-shaded arrow cursor with cel-style trail particles reacting to pointer movement and clicks.
-* **Fallback & Accessibility**: Gracefully falls back to a static SVG when WebGL2 is unavailable and suppresses motion under `prefers-reduced-motion: reduce`.
+
+### Hero Stage (WebGL2 & TypeScript)
+* **Cosmic Noise Background & Observation-Window Glass Shader** (`shaders/eye.frag`): Quantized fBm nebulae, parallax starfields, subtle glass refraction, pseudo chromatic dispersion along the eye rim, specular diagonal gloss reflections, and beveled soda-lime glass edges.
+* **Interactive Cel-Shaded Giant Cyclops Eye** (`shaders/eye.frag`, `src/state.ts`): Rendered via analytical ray-sphere intersection and spherical SDFs. Supports smooth cursor gaze tracking, automatic blinking, idle drowsy nodding (`8s`) transitioning into deep sleep, drag/swipe petting ("happy" state), tap & device shake reactions (`DeviceMotionEvent`), and 15fps stepped expressions with matching particles across 7 hover reactions (`sparkle`, `lockon`, `star`, `heart`, `spiral`, `music`, `question`).
+* **`@suya172` Title Shader** (`shaders/title.frag`): Renders a self-hosted `JetBrainsMono Nerd Font (Bold)` offscreen texture with crisp outlines, 2-layer extruded shadows, cursor-reactive aurora shimmer, and micro-glitch effects.
+* **Clear-Glass Custom Cursor & Trail Particles** (`src/main.ts`): Displays a custom SVG pointer and 2D canvas particle trails reacting to movement, clicks, and link hovers on fine-pointer desktop environments.
+* **Automatic Viewport Pausing & Accessibility**: Uses `IntersectionObserver` to pause WebGL2 rendering when `#hero-frame` is scrolled out of view, falls back cleanly to `public/assets/eye-fallback.svg` when WebGL2 is unavailable or context is lost, and respects `prefers-reduced-motion: reduce`.
+
+### Portfolio Section (`#portfolio`)
+* **Scoped Light Theme (`wakaba`)** (`portfolio/section.html`, `portfolio/styles/input.css`): Injected into `index.html` by a custom Vite plugin (`suya172-portfolio-section`) using Tailwind CSS v4 and DaisyUI v5 scoped strictly to `#portfolio`.
+* **Interactive Color Palette Swatches** (`src/palette.ts`): Click-to-copy color swatches with `aria-live` status updates and strict CSP compliance (no inline styles).
+* **Automated Asset Optimization & Verification** (`scripts/build_portfolio.py`, `scripts/verify_dist.py`): Auto-orients and strips EXIF metadata from raster images, subsets self-hosted `IBM Plex Sans JP` and `IBM Plex Mono` WOFF2 fonts to only used glyphs, and verifies zero local-path leaks, zero external CDN references, and valid CSP headers in `dist/`.
+
+### Externalized Configuration
+* **Dynamic SNS Links & Density Layout** (`config/links.json`, `src/links.ts`): Validates `https://` URLs and local icon paths, dynamically generates links, and adjusts pill dimensions via `data-link-density` (`normal` / `medium` / `compact` / `dense`) based on link count.
 
 ---
 
 ## Tech Stack
-* **Frontend**: Semantic HTML5 / Vanilla CSS3 / ES Modules (zero JavaScript frameworks)
-* **Graphics & State**: Rust (`1.99.0`, pinned via `rust-toolchain.toml`) + WebAssembly (`wasm-bindgen`, `web-sys`, `glow`) + WebGL2 / GLSL ES 3.00
-* **Build & Optimization**: `wasm-pack` + `wasm-opt -Oz`
-* **Hosting & Security**: Cloudflare Pages + `public/_headers` (strict CSP / `nosniff` / `DENY`)
+* **Build & Frontend**: Vite (`8.x`), TypeScript (`strict`), Tailwind CSS v4 (`@tailwindcss/vite`), DaisyUI v5
+* **Graphics & Shaders**: WebGL2 API + GLSL ES 3.00
+* **Asset Processing & Verification**: Python 3.12 (`Pillow`, `fontTools`, `Brotli`)
+* **Quality & Testing**: Biome (lint & format), Vitest (unit tests), Playwright (E2E, headless WebGL2, fallback & CSP checks)
+* **Hosting & Security**: Cloudflare Pages + `public/_headers` (strict `script-src 'self'` CSP, `nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`)
 
 ---
 
@@ -25,39 +39,56 @@ Built with framework-free static HTML/CSS and anime-style cel-shaded shaders pow
 
 ```text
 .
-├── Cargo.toml                  # Rust dependencies and Release/wasm-opt profile
-├── Makefile                    # check / test / build / serve / clean
-├── rust-toolchain.toml         # Pinned Rust toolchain and target
+├── .github/workflows/
+│   └── deploy.yml              # CI checks and Cloudflare Pages deployment
+├── Makefile                    # Shorthand targets (build, check, test, serve, dev, clean)
+├── biome.json                  # Biome formatter & linter configuration
+├── index.html                  # Root HTML entry (contains <!-- PORTFOLIO_SECTION -->)
+├── package.json                # Node dependencies & npm scripts
+├── requirements.txt            # Python dependencies (Pillow, fontTools, Brotli)
+├── tsconfig.json               # TypeScript compiler configuration
+├── vite.config.ts              # Vite config + portfolio section & dev asset plugin
+├── vitest.config.ts            # Vitest unit test configuration
 ├── config/
-│   └── links.json              # Username, SNS links, and icon configuration
+│   └── links.json              # Username, SNS links, icon paths, and reaction definitions
+├── portfolio/
+│   ├── section.html            # Portfolio markup (#portfolio)
+│   ├── styles/input.css        # Tailwind CSS v4 + DaisyUI wakaba theme & fonts
+│   └── assets/                 # Portfolio images (e.g., avatar.jpg)
 ├── public/
-│   └── _headers                # Security headers for Cloudflare Pages
+│   ├── _headers                # Security headers for Cloudflare Pages
+│   └── assets/
+│       ├── eye-fallback.svg    # Static SVG fallback when WebGL2 is unavailable
+│       ├── favicon/            # Favicon
+│       ├── fonts/              # Self-hosted JetBrainsMono Nerd Font (WOFF2)
+│       └── icons/              # SVG icons for SNS links
 ├── scripts/
-│   ├── build.sh                # WASM build and dist/ packaging script
-│   └── prepare_assets.py       # Nerd Font WOFF2 subsetting script
+│   ├── build_portfolio.py      # EXIF stripping & IBM Plex WOFF2 subsetting for dist/
+│   ├── verify_dist.py          # Security, CSP, EXIF, and artifact checks for dist/ & src/
+│   └── prepare_assets.py       # Nerd Font WOFF2 subsetting helper script
 ├── shaders/
-│   ├── eye.vert                # Vertex shader for the eye and cosmic background
+│   ├── eye.vert                # Vertex shader for cosmic background & cyclops eye
 │   ├── eye.frag                # Cosmic noise, cyclops eye, particles, and glass shader
-│   ├── title.vert              # Vertex shader for the title
-│   └── title.frag              # Shader for the @suya172 title
+│   ├── title.vert              # Vertex shader for the @suya172 title
+│   └── title.frag              # Fragment shader for the @suya172 title
 ├── src/
-│   ├── lib.rs                  # WASM entry point, DOM events, and rAF loop
-│   ├── renderer.rs             # WebGL2 initialization and shader rendering
-│   └── state.rs                # State machine, gaze tracking, drowsy mode, stepped timer
-└── web/
-    ├── index.html
-    ├── style.css
-    ├── main.js                 # Loads links.json, builds DOM, custom cursor, boots WASM
-    └── assets/
-        ├── eye-fallback.svg    # Static SVG fallback when WebGL2 is unavailable
-        ├── fonts/              # Self-hosted Nerd Font (WOFF2)
-        └── icons/              # SVG icons for SNS links
+│   ├── main.ts                 # App bootstrap, WebGL2 loop, pointer/pet/shake & custom cursor
+│   ├── renderer.ts             # WebGL2 shader compilation, uniform updates, and rendering
+│   ├── state.ts                # State machine (entry, gaze, drowsy/sleep, happy, shake, 15fps timer)
+│   ├── links.ts                # Safe config parser & URL/icon validator
+│   ├── palette.ts              # Click-to-copy palette swatch controller
+│   ├── *.test.ts               # Vitest unit tests
+│   └── styles/hero.css         # Hero layout, SNS pills, and custom cursor styles
+└── tests/
+    └── e2e.mjs                 # Playwright E2E verification script
 ```
 
 ---
 
-## Editing Links & Icons
-Edit the `links` array in [config/links.json](config/links.json) and place the corresponding SVG files under `web/assets/icons/`. The layout automatically adapts to the number of links.
+## Customization
+
+### Editing SNS Links & Icons
+Edit `links` in [config/links.json](config/links.json) and place the corresponding SVG files under `public/assets/icons/`.
 
 ```json
 {
@@ -73,44 +104,69 @@ Edit the `links` array in [config/links.json](config/links.json) and place the c
   ]
 }
 ```
-* `reaction`: Choose from `"sparkle"`, `"lockon"`, or `"star"` (assigned automatically in sequence if omitted).
+* `url`: Must use `https://`.
+* `icon`: Must reference a local path under `./assets/` or `/assets/`.
+* `reaction`: Choose from `"sparkle"`, `"lockon"`, `"star"`, `"heart"`, `"spiral"`, `"music"`, or `"question"` (cycles automatically by index if omitted).
+
+### Editing the Portfolio Section
+Update [portfolio/section.html](portfolio/section.html), [portfolio/styles/input.css](portfolio/styles/input.css), and files in `portfolio/assets/`.  
+Because `public/_headers` enforces a strict CSP (`script-src 'self'`, `style-src 'self'`), do not add inline `<script>`, `<style>`, or `style="..."` attributes to HTML files (`npm run verify:dist` rejects them).
 
 ---
 
 ## Build & Local Development
 
 ### Prerequisites
-* Rust toolchain (`rustup` automatically installs `1.99.0` and the `wasm32-unknown-unknown` target per `rust-toolchain.toml`)
-* `wasm-pack`
+* **Node.js** (24 recommended, matching CI) & **npm**
+* **Python 3.12** (`Pillow`, `fontTools`, `Brotli`)
+* **Playwright Chromium** (required only for `npm run test:e2e`)
 
 ```bash
-# Example setup if not already installed
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack
+# Install Node.js and Python dependencies
+npm ci
+pip install -r requirements.txt
+
+# Install Chromium for Playwright E2E tests (if needed)
+npx playwright install chromium
 ```
 
 ### Commands
 
 ```bash
-# Check formatting and Clippy lints (zero warnings)
-make check
+# Start Vite development server
+npm run dev          # or: make dev
 
-# Run Rust unit tests
-make test
+# Run typecheck, Biome lint/format check, and Vitest unit tests
+npm run typecheck
+npm run lint
+npm run test:unit
+make test            # runs typecheck + lint + test:unit
 
-# Build production bundle (outputs to dist/)
-make build
+# Build production bundle to dist/ (Vite build + EXIF strip + font subsetting)
+npm run build        # or: make build
 
-# Serve locally for verification (http://localhost:8080)
-make serve
+# Verify dist/ security, CSP headers, EXIF removal, and hashed assets
+npm run verify:dist
+
+# Run Playwright E2E tests against dist/ (headless WebGL2 + mobile + fallback)
+npm run test:e2e
+
+# Run full verification suite (typecheck, lint, test:unit, build, verify:dist, test:e2e)
+npm run check        # or: make check
+
+# Preview built dist/ locally (http://127.0.0.1:8080 with make serve)
+make serve           # or: npm run preview
 ```
 
-### Cloudflare Pages Deployment
+---
+
+## Cloudflare Pages Deployment
 * **Automated Deployment (GitHub Actions)**: [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)
-  * Triggered on `push` to `main`. Runs `cargo fmt`, `clippy`, `test`, `bash scripts/build.sh`, and a local-path leak check on `dist/` before deploying to Cloudflare Pages.
-  * Uses `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` configured in GitHub Secrets/Variables (if your project name differs from `suya172-dev`, set `CLOUDFLARE_PAGES_PROJECT` in Repository Variables or update `--project-name` in the workflow).
-* **Using Cloudflare Pages Git Integration**:
-  * **Build command**: `bash scripts/build.sh`
+  * Triggered on `push` to `main` or via `workflow_dispatch`.
+  * Runs `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run build`, and `npm run verify:dist` before deploying `dist/` via `cloudflare/wrangler-action`.
+  * Requires `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_PAGES_PROJECT` configured in GitHub Secrets.
+* **Cloudflare Pages Git Integration**:
+  * **Build command**: `npm run build`
   * **Build output directory**: `dist`
 
 ---

@@ -41,7 +41,7 @@ WebGL2（GLSL ES 3.00）によるセルルック調のインタラクティブ�
 .
 ├── .github/workflows/
 │   └── deploy.yml              # CI チェックおよび Cloudflare Pages デプロイ
-├── Makefile                    # ビルド・検証・起動用ショートカット（build, check, test, serve, dev, clean）
+├── Makefile                    # ビルド・検証・起動用ショートカット（build, check, test, serve, dev, preview-portfolio, clean）
 ├── biome.json                  # Biome フォーマッタ／リンタ設定
 ├── index.html                  # ルート HTML（<!-- PORTFOLIO_SECTION --> を含む）
 ├── package.json                # Node.js 依存関係・npm スクリプト
@@ -77,6 +77,7 @@ WebGL2（GLSL ES 3.00）によるセルルック調のインタラクティブ�
 │   ├── state.ts                # 状態機械（登場、視線、うとうと／熟睡、喜び、シェイク、15fps タイマー）
 │   ├── links.ts                # リンク設定の型安全パーサー・URL／パス検証
 │   ├── palette.ts              # カラーパレットクリックコピー制御
+│   ├── palette-preview.ts      # ポートフォリオ単体プレビュー用エントリポイント
 │   ├── *.test.ts               # Vitest ユニットテスト
 │   └── styles/hero.css         # ヒーロー領域レイアウト・SNS ピル・カスタムカーソル CSS
 └── tests/
@@ -110,6 +111,7 @@ WebGL2（GLSL ES 3.00）によるセルルック調のインタラクティブ�
 
 ### ポートフォリオ領域の編集
 [portfolio/section.html](portfolio/section.html)、[portfolio/styles/input.css](portfolio/styles/input.css)、および `portfolio/assets/` 配下を編集します。  
+WebGL2 ヒーロー領域なしでポートフォリオ部分のみをライブリロード確認したい場合は、`npm run preview:portfolio`（または `make preview-portfolio`）を起動して `http://localhost:4174/` を開くか、`npm run dev` 起動中に `/portfolio-preview` へアクセスしてください。  
 `public/_headers` で厳格な CSP（`script-src 'self'`, `style-src 'self'`）を強制しているため、HTML 内にインライン `<script>`・`<style>`・`style="..."` 属性を記述しないでください（`npm run verify:dist` で検査されます）。
 
 ---
@@ -135,6 +137,9 @@ npx playwright install chromium
 ```bash
 # Vite 開発サーバーを起動
 npm run dev          # または: make dev
+
+# portfolio/section.html のみを単体プレビュー（http://localhost:4174、ライブリロード対応）
+npm run preview:portfolio  # または: make preview-portfolio
 
 # 型チェック・Biome リント／フォーマット検査・ユニットテスト
 npm run typecheck

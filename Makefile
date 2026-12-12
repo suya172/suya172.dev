@@ -1,4 +1,4 @@
-.PHONY: all build check test serve dev clean
+.PHONY: all build check test serve dev preview-portfolio clean
 
 all: check
 
@@ -18,6 +18,9 @@ serve:
 
 dev:
 	npm run dev
+
+preview-portfolio:
+	npm run preview:portfolio
 
 clean:
 	rm -rf dist node_modules/.vite

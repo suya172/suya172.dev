@@ -38,6 +38,13 @@
       "url": "https://note.com/suya_172_1",
       "icon": "./assets/icons/note.svg",
       "reaction": "heart"
+    },
+    {
+      "id": "discord",
+      "label": "Discord",
+      "url": "https://discord.gg/Sq7E5fjs",
+      "icon": "./assets/icons/discord.svg",
+      "reaction": "spiral"
     }
   ]
 }

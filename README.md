@@ -41,7 +41,7 @@ Combines a WebGL2 (GLSL ES 3.00) cel-shaded interactive hero with a scoped Tailw
 .
 ├── .github/workflows/
 │   └── deploy.yml              # CI checks and Cloudflare Pages deployment
-├── Makefile                    # Shorthand targets (build, check, test, serve, dev, clean)
+├── Makefile                    # Shorthand targets (build, check, test, serve, dev, preview-portfolio, clean)
 ├── biome.json                  # Biome formatter & linter configuration
 ├── index.html                  # Root HTML entry (contains <!-- PORTFOLIO_SECTION -->)
 ├── package.json                # Node dependencies & npm scripts
@@ -77,6 +77,7 @@ Combines a WebGL2 (GLSL ES 3.00) cel-shaded interactive hero with a scoped Tailw
 │   ├── state.ts                # State machine (entry, gaze, drowsy/sleep, happy, shake, 15fps timer)
 │   ├── links.ts                # Safe config parser & URL/icon validator
 │   ├── palette.ts              # Click-to-copy palette swatch controller
+│   ├── palette-preview.ts      # Entry point for standalone portfolio preview
 │   ├── *.test.ts               # Vitest unit tests
 │   └── styles/hero.css         # Hero layout, SNS pills, and custom cursor styles
 └── tests/
@@ -110,6 +111,7 @@ Edit `links` in [config/links.json](config/links.json) and place the correspondi
 
 ### Editing the Portfolio Section
 Update [portfolio/section.html](portfolio/section.html), [portfolio/styles/input.css](portfolio/styles/input.css), and files in `portfolio/assets/`.  
+To preview only the portfolio section with live reload (without the WebGL2 hero), run `npm run preview:portfolio` (or `make preview-portfolio`) and open `http://localhost:4174/`, or visit `/portfolio-preview` while running `npm run dev`.  
 Because `public/_headers` enforces a strict CSP (`script-src 'self'`, `style-src 'self'`), do not add inline `<script>`, `<style>`, or `style="..."` attributes to HTML files (`npm run verify:dist` rejects them).
 
 ---
@@ -135,6 +137,9 @@ npx playwright install chromium
 ```bash
 # Start Vite development server
 npm run dev          # or: make dev
+
+# Start standalone preview for portfolio/section.html (http://localhost:4174, live reload)
+npm run preview:portfolio  # or: make preview-portfolio
 
 # Run typecheck, Biome lint/format check, and Vitest unit tests
 npm run typecheck

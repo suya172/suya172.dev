@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "preview:portfolio": "PORTFOLIO_PREVIEW=1 vite --port 4174",
     "build:assets": "python3 scripts/build_portfolio.py",
     "build": "vite build && npm run build:assets",
     "preview": "vite preview",
